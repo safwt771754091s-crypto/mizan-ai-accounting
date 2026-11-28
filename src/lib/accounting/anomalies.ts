@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 import { dec, money } from "./money";
+import { fxRateOf } from "./fx";
 import { entryTotals, filterEntries, listMonths } from "./engine";
 import type { Account, AnomalyResult, DateRange, JournalEntry, Ledger, Severity } from "./types";
 
@@ -47,12 +48,13 @@ function severityFromScore(score: number): Severity {
   return "low";
 }
 
-function expenseLinesOf(entry: JournalEntry, accounts: Map<string, Account>) {
+function expenseLinesOf(entry: JournalEntry, accounts: Map<string, Account>, baseCurrency?: string) {
   const lines: Array<{ account: Account; amount: Decimal }> = [];
+  const factor = fxRateOf(entry, baseCurrency).rate;
   for (const line of entry.lines) {
     const account = accounts.get(line.accountCode?.trim());
     if (!account || account.type !== "expense") continue;
-    const amount = dec(line.debit).minus(line.credit);
+    const amount = dec(line.debit).minus(line.credit).times(factor);
     if (!amount.isZero()) lines.push({ account, amount });
   }
   return lines;
@@ -78,7 +80,7 @@ export function detectAnomalies(
   let grandTotal = new Decimal(0);
 
   for (const entry of entries) {
-    for (const { account, amount } of expenseLinesOf(entry, accounts)) {
+    for (const { account, amount } of expenseLinesOf(entry, accounts, ledger.currency)) {
       const month = entry.date.slice(0, 7);
       const accountMap = monthlyByAccount.get(account.code) ?? new Map<string, Decimal>();
       accountMap.set(month, (accountMap.get(month) ?? new Decimal(0)).plus(amount));
@@ -167,7 +169,7 @@ export function detectAnomalies(
 
   const amountCount = new Map<string, Array<{ entry: JournalEntry; code: string; amount: Decimal }>>();
   for (const entry of entries) {
-    for (const { account, amount } of expenseLinesOf(entry, accounts)) {
+    for (const { account, amount } of expenseLinesOf(entry, accounts, ledger.currency)) {
       const key = money(amount).toFixed(2);
       amountCount.set(key, [...(amountCount.get(key) ?? []), { entry, code: account.code, amount }]);
     }
@@ -200,7 +202,7 @@ export function detectAnomalies(
     const amount = entryTotals(entry).debit;
     if (amount.lt(rules.documentationThreshold)) continue;
     if (entry.reference || entry.lines.some((l) => l.documentRef)) continue;
-    const expense = expenseLinesOf(entry, accounts)[0];
+    const expense = expenseLinesOf(entry, accounts, ledger.currency)[0];
     if (!expense) continue;
     results.push({
       id: `anomaly-doc-${entry.id}`,
@@ -246,7 +248,7 @@ export function detectAnomalies(
   const totalByMonth = new Map<string, number>();
   for (const entry of entries) {
     const month = entry.date.slice(0, 7);
-    const total = expenseLinesOf(entry, accounts).reduce((s, l) => s.plus(l.amount), new Decimal(0));
+    const total = expenseLinesOf(entry, accounts, ledger.currency).reduce((s, l) => s.plus(l.amount), new Decimal(0));
     if (total.isZero()) continue;
     totalByMonth.set(month, (totalByMonth.get(month) ?? 0) + total.toNumber());
   }

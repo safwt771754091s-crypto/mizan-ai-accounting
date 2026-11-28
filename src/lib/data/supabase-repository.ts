@@ -468,7 +468,8 @@ class SupabaseRepository implements Repository {
             created_by: userId,
             submitted_by: entryStatus === "submitted" ? userId : null,
             submitted_at: entryStatus === "submitted" ? new Date().toISOString() : null,
-            currency: access.company.currency,
+            currency: draft.currency ?? access.company.currency,
+            exchange_rate: draft.exchangeRate ?? 1,
           })
           .select("id")
           .single();

@@ -32,14 +32,17 @@ interface BalanceContext {
   balances: Map<string, { debit: Decimal; credit: Decimal; net: Decimal }>;
 }
 
-function contextAt(ledger: Pick<Ledger, "accounts" | "entries">, asOf: string): BalanceContext {
+function contextAt(
+  ledger: Pick<Ledger, "accounts" | "entries"> & { currency?: string },
+  asOf: string,
+): BalanceContext {
   const byCode = new Map<string, Account>();
   for (const account of ledger.accounts) byCode.set(account.code.trim(), account);
   return { byCode, balances: accountBalancesAt(ledger, asOf) };
 }
 
 function amountsBySubtype(
-  ledger: Pick<Ledger, "accounts" | "entries">,
+  ledger: Pick<Ledger, "accounts" | "entries"> & { currency?: string },
   range: DateRange,
 ): { bySubtype: Map<AccountSubtype, Decimal>; byAccount: Map<string, Decimal> } {
   const { movements } = computeMovements(ledger, range);
@@ -76,6 +79,13 @@ export function buildIncomeStatement(
   if (trial.unknownAccounts?.length) {
     warnings.push(
       `توجد حسابات مستخدمة في القيود وغير موجودة في دليل الحسابات: ${trial.unknownAccounts.slice(0, 5).join("، ")}`,
+    );
+  }
+  if (trial.foreignWithoutRate?.length) {
+    warnings.push(
+      `قيود بعملة أجنبية بلا سعر صرف صالح عُرضت بمبالغها المسجلة دون تحويل: ${trial.foreignWithoutRate
+        .slice(0, 5)
+        .join("، ")}`,
     );
   }
 

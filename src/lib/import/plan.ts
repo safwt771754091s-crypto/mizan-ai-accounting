@@ -96,6 +96,9 @@ export function buildImportPlan(params: {
   const addError = (code: string, message: string, row = 0) => {
     issues.push({ row, code, message, level: "error" });
   };
+  const addWarning = (code: string, message: string, row = 0) => {
+    issues.push({ row, code, message, level: "warning" });
+  };
 
   if (dataset === "trial_balance") {
     let totalDebit = 0;
@@ -186,11 +189,23 @@ export function buildImportPlan(params: {
         );
         continue;
       }
+      const currency = first.values.currency?.trim().toUpperCase() || undefined;
+      const rawRate = first.values.exchangeRate?.trim();
+      const exchangeRate = rawRate ? toMoney(rawRate).toNumber() : undefined;
+      if (currency && currency !== "SAR" && (!exchangeRate || exchangeRate <= 0)) {
+        addWarning(
+          "MISSING_EXCHANGE_RATE",
+          `القيد ${key} بعملة ${currency} دون سعر صرف صالح؛ سيُرجَّح كقيد يحتاج تصحيحاً قبل الترحيل.`,
+          first.rowNumber,
+        );
+      }
       entries.push({
         entryNumber: first.values.entryNumber?.trim() || `IMP-${String(index).padStart(4, "0")}`,
         date: first.values.date ?? "",
         description: first.values.description?.trim() || "قيد مستورد",
         reference: first.values.reference?.trim() || undefined,
+        currency,
+        exchangeRate: exchangeRate && exchangeRate > 0 ? exchangeRate : undefined,
         lines,
       });
     }

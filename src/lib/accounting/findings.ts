@@ -9,6 +9,7 @@ import {
   startOfYear,
 } from "./engine";
 import { buildBalanceSheet } from "./statements";
+import { fxRateOf, isForeignEntry } from "./fx";
 import type { Account, AuditFinding, DateRange, JournalEntry, Ledger, Severity } from "./types";
 
 export interface FindingOptions extends DateRange {
@@ -368,23 +369,25 @@ export function detectAuditFindings(
 
   if (ledger.currency) {
     for (const entry of posted) {
-      const entryCurrency = entry.currency?.trim();
-      if (!entryCurrency || entryCurrency === ledger.currency) continue;
+      if (!isForeignEntry(entry, ledger.currency)) continue;
+      const fx = fxRateOf(entry, ledger.currency);
+      // القيد الأجنبي بسعر صرف صالح حُوِّل إلى عملة الشركة، فلا يحتاج ملاحظة.
+      if (fx.valid) continue;
       findings.push(
         finding({
           code: "CURRENCY_MISMATCH",
-          title: "قيد بعملة مختلفة عن عملة الشركة",
-          description: `القيد ${entry.entryNumber} مسجل بعملة ${entryCurrency} بينما عملة الشركة ${ledger.currency}.`,
+          title: "قيد بعملة أجنبية بلا سعر صرف",
+          description: `القيد ${entry.entryNumber} مسجل بعملة ${fx.currency} دون سعر صرف صالح مقابل عملة الشركة ${ledger.currency}؛ عُرض بمبلغه المسجل دون تحويل.`,
           severity: "high",
           category: "currency",
           entryNumber: entry.entryNumber,
           entryId: entry.id,
           source: entry.source,
           amount: money(entryTotals(entry).debit),
-          reason: "المحرك يجمع المبالغ بعملة واحدة ولا يطبق تحويل عملات؛ إدخال مبلغ بعملة أخرى يجعل المجاميع غير دقيقة.",
-          recommendation: "حوّل المبلغ إلى عملة الشركة بسعر الصرف الموثق، أو أضف حقل سعر الصرف قبل الترحيل.",
+          reason: "القوائم المالية تُعد بعملة الشركة، وتحويل قيد بعملة أجنبية يتطلب سعر صرف موجباً.",
+          recommendation: "أضف سعر الصرف الموثق في تاريخ القيد ثم أعد احتساب التقارير.",
           confidence: 1,
-          evidence: { entryCurrency, companyCurrency: ledger.currency },
+          evidence: { entryCurrency: fx.currency, companyCurrency: ledger.currency, exchangeRate: String(entry.exchangeRate ?? "") },
         }),
       );
     }

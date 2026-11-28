@@ -165,6 +165,8 @@ export interface ImportSaveInput {
     date: string;
     description: string;
     reference?: string;
+    currency?: string;
+    exchangeRate?: number;
     lines: Array<{
       accountCode: string;
       debit: number;
