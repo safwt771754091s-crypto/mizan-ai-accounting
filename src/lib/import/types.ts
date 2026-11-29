@@ -107,6 +107,10 @@ export interface ImportEntryDraft {
   date: string;
   description: string;
   reference?: string;
+  /** عملة القيد إن وُجدت في الملف؛ غيابها يعني عملة الشركة. */
+  currency?: string;
+  /** سعر الصرف مقابل عملة الشركة عند القيد بعملة أجنبية. */
+  exchangeRate?: number;
   lines: Array<{
     accountCode: string;
     accountName?: string;

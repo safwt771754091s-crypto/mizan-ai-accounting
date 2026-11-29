@@ -148,6 +148,8 @@ export interface TrialBalance {
   };
   balanced: boolean;
   difference: number;
+  /** أرقام قيود بعملة أجنبية بلا سعر صرف صالح؛ عُرضت بمبلغها المسجل دون تحويل. */
+  foreignWithoutRate?: string[];
   from?: string;
   to?: string;
   entryCount: number;

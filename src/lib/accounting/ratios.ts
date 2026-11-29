@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { dec, money, round2 } from "./money";
 import { accountBalancesAt, addDays, listMonths, previousPeriod, presentationAmount } from "./engine";
+import { fxRateOf } from "./fx";
 import { buildBalanceSheet, buildIncomeStatement } from "./statements";
 import type {
   Account,
@@ -47,7 +48,7 @@ function ratio(
 }
 
 function subtypeBalanceAt(
-  ledger: Pick<Ledger, "accounts" | "entries">,
+  ledger: Pick<Ledger, "accounts" | "entries"> & { currency?: string },
   asOf: string,
   subtype: AccountSubtype,
 ): Decimal {
@@ -273,10 +274,11 @@ export function buildFinancialAnalysis(
   for (const entry of ledger.entries) {
     if (entry.status !== "posted") continue;
     if (entry.date < from || entry.date > to) continue;
+    const factor = fxRateOf(entry, ledger.currency).rate;
     for (const line of entry.lines) {
       const account = byCode.get(line.accountCode?.trim());
       if (!account || account.type !== "expense") continue;
-      const amount = dec(line.debit).minus(dec(line.credit));
+      const amount = dec(line.debit).minus(dec(line.credit)).times(factor);
       totals.set(account.code, (totals.get(account.code) ?? new Decimal(0)).plus(amount));
     }
   }

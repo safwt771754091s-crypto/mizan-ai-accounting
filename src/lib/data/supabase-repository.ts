@@ -8,6 +8,7 @@ import type {
 import type { Permission } from "@/lib/auth/permission-catalog";
 import type { ImportBatchRecord } from "@/lib/import/types";
 import { createSupabaseServerClient } from "../supabase/server";
+import { normalizeCurrency } from "../accounting/fx";
 import { buildChart } from "./demo-data";
 import type { Repository, CompanyAccess } from "./repository";
 import { canWrite } from "./types";
@@ -455,6 +456,8 @@ class SupabaseRepository implements Repository {
           skipped += 1;
           continue;
         }
+        const entryCurrency = draft.currency ?? access.company.currency;
+        const foreignEntry = normalizeCurrency(entryCurrency) !== normalizeCurrency(access.company.currency);
         const { data: entryRow, error: entryError } = await supabase
           .from("journal_entries")
           .insert({
@@ -468,7 +471,9 @@ class SupabaseRepository implements Repository {
             created_by: userId,
             submitted_by: entryStatus === "submitted" ? userId : null,
             submitted_at: entryStatus === "submitted" ? new Date().toISOString() : null,
-            currency: access.company.currency,
+            currency: entryCurrency,
+            // قيد أجنبي بلا سعر يُحفظ بلا سعر (لا 1) ليبقى مكشوفاً لكل فحوص المحرك.
+            exchange_rate: draft.exchangeRate ?? (foreignEntry ? null : 1),
           })
           .select("id")
           .single();

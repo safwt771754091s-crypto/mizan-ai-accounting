@@ -120,4 +120,69 @@ describe("حارس الترحيل قبل الحفظ", () => {
     ]);
     expect(issues).toEqual([]);
   });
+
+  it("يرفض قيداً بعملة أجنبية بلا سعر صرف", () => {
+    const foreign = {
+      ...draft([
+        { accountCode: "1100", debit: 100, credit: 0 },
+        { accountCode: "4010", debit: 0, credit: 100 },
+      ], "JE-USD"),
+      currency: "USD",
+    };
+    const issues = checkPostableEntries([foreign], "SAR");
+    expect(issues.map((issue) => issue.code)).toEqual(["MISSING_EXCHANGE_RATE"]);
+  });
+
+  it("يقبل القيد الأجنبي عند وجود سعر صرف صالح", () => {
+    const foreign = {
+      ...draft([
+        { accountCode: "1100", debit: 100, credit: 0 },
+        { accountCode: "4010", debit: 0, credit: 100 },
+      ], "JE-USD"),
+      currency: "USD",
+      exchangeRate: 3.75,
+    };
+    expect(checkPostableEntries([foreign], "SAR")).toEqual([]);
+  });
+
+  it("يقبل قيداً بعملة الشركة نفسها دون سعر صرف", () => {
+    const local = {
+      ...draft([
+        { accountCode: "1100", debit: 100, credit: 0 },
+        { accountCode: "4010", debit: 0, credit: 100 },
+      ], "JE-YER"),
+      currency: "YER",
+    };
+    expect(checkPostableEntries([local], "YER")).toEqual([]);
+  });
+
+  it("يستخدم عملة الشركة لا SAR الثابتة في تحذير الاستيراد", async () => {
+    const csv = [
+      "رقم القيد,التاريخ,الوصف,رقم الحساب,مدين,دائن,العملة",
+      "JE-1,2025-03-01,مبيعات,1100,1000,0,USD",
+      "JE-1,2025-03-01,مبيعات,4010,0,1000,USD",
+    ].join("\n");
+    const schema = schemaFor("journal_entries");
+    const parsed = await parseWorkbook({ buffer: Buffer.from(csv, "utf8"), fileName: "fx.csv", kind: "csv" });
+    const mapping = suggestMapping(parsed.sheets[0], schema).mapping;
+    const validated = validateRows({ rows: parsed.sheets[0].rows, schema, mapping });
+
+    // شركة أساسها USD: القيد ليس أجنبياً فلا تحذير
+    const asUsd = buildImportPlan({
+      dataset: "journal_entries",
+      rows: validated.rows,
+      issues: validated.issues,
+      baseCurrency: "USD",
+    });
+    expect(asUsd.issues.some((issue) => issue.code === "MISSING_EXCHANGE_RATE")).toBe(false);
+
+    // شركة أساسها SAR: القيد أجنبي بلا سعر فيجب التحذير
+    const asSar = buildImportPlan({
+      dataset: "journal_entries",
+      rows: validated.rows,
+      issues: validated.issues,
+      baseCurrency: "SAR",
+    });
+    expect(asSar.issues.some((issue) => issue.code === "MISSING_EXCHANGE_RATE")).toBe(true);
+  });
 });

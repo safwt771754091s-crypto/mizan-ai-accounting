@@ -3,6 +3,7 @@ import { Receipt } from "lucide-react";
 import { accountBalancesAt, computeMovements, filterEntries } from "@/lib/accounting/engine";
 import { normalBalanceOf } from "@/lib/accounting/accounts";
 import { dec, money } from "@/lib/accounting/money";
+import { convertToBase, fxRateOf, isForeignEntry } from "@/lib/accounting/fx";
 import { loadCompanyContext, resolvePeriod } from "@/lib/data/context";
 import { Money } from "@/components/app/money";
 import { NoCompanyState, PeriodPicker } from "@/components/app/blocks";
@@ -49,13 +50,27 @@ export default async function LedgerPage({
     .filter((entry) => entry.lines.some((line) => line.accountCode?.trim() === selectedCode))
     .sort((a, b) => a.date.localeCompare(b.date) || a.entryNumber.localeCompare(b.entryNumber));
 
-  const rows: Array<{ entry: (typeof entries)[number]; line: (typeof entries)[number]["lines"][number]; running: number }> = [];
+  const rows: Array<{
+    entry: (typeof entries)[number];
+    line: (typeof entries)[number]["lines"][number];
+    running: number;
+    debit: number;
+    credit: number;
+    fxLabel: string | null;
+  }> = [];
   let balance = openingNet;
   for (const entry of entries) {
+    const fx = fxRateOf(entry, ctx.currency);
+    const fxLabel = isForeignEntry(entry, ctx.currency)
+      ? `${fx.currency} ×${fx.valid ? fx.rate.toString() : "—"}`
+      : null;
     for (const line of entry.lines) {
       if (line.accountCode?.trim() !== selectedCode) continue;
-      balance = balance.plus(dec(line.debit)).minus(dec(line.credit));
-      rows.push({ entry, line, running: money(balance) });
+      // كل المبالغ في الدفتر بعملة الشركة؛ القيد الأجنبي يُحوَّل بسعر صرفه.
+      const debit = convertToBase(line.debit, entry, ctx.currency);
+      const credit = convertToBase(line.credit, entry, ctx.currency);
+      balance = balance.plus(debit).minus(credit);
+      rows.push({ entry, line, running: money(balance), debit: money(debit), credit: money(credit), fxLabel });
     }
   }
   const closingBalance = money(balance);
@@ -161,17 +176,24 @@ export default async function LedgerPage({
                     {rows.length === 0 ? (
                       <EmptyRow colSpan={7} message="لا توجد حركات لهذا الحساب في الفترة." />
                     ) : (
-                      rows.map(({ entry, line, running: balance }) => (
+                      rows.map(({ entry, line, running: balance, debit, credit, fxLabel }) => (
                         <TR key={`${entry.id}-${line.id ?? line.accountCode}`}>
                           <TD className="whitespace-nowrap text-[11px] text-muted">{formatDateArabic(entry.date.slice(0, 10))}</TD>
-                          <TD className="whitespace-nowrap text-[11px] font-semibold" dir="ltr">{entry.entryNumber}</TD>
+                          <TD className="whitespace-nowrap">
+                            <p className="text-[11px] font-semibold" dir="ltr">{entry.entryNumber}</p>
+                            {fxLabel ? (
+                              <Badge variant={fxLabel.includes("—") ? "warning" : "info"} className="mt-1" dir="ltr">
+                                {fxLabel}
+                              </Badge>
+                            ) : null}
+                          </TD>
                           <TD className="max-w-[280px]">
                             <p className="truncate text-xs">{line.description ?? entry.description}</p>
                             {entry.reference ? <p className="text-[10px] text-muted" dir="ltr">{entry.reference}</p> : null}
                           </TD>
                           <TD className="text-[10px] text-muted">{entry.source}</TD>
-                          <TD className="text-left text-[11px]"><Money value={Number(line.debit)} currency={ctx.currency} showCurrency={false} /></TD>
-                          <TD className="text-left text-[11px]"><Money value={Number(line.credit)} currency={ctx.currency} showCurrency={false} /></TD>
+                          <TD className="text-left text-[11px]"><Money value={debit} currency={ctx.currency} showCurrency={false} /></TD>
+                          <TD className="text-left text-[11px]"><Money value={credit} currency={ctx.currency} showCurrency={false} /></TD>
                           <TD className={`text-left text-[11px] font-semibold ${balance < 0 ? "text-danger-600" : "text-ink"}`}>
                             <Money value={balance} currency={ctx.currency} showCurrency={false} />
                           </TD>

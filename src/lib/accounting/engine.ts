@@ -1,6 +1,7 @@
 import Decimal from "decimal.js";
 import { dec, money, round2 } from "./money";
 import { normalBalanceOf } from "./accounts";
+import { baseCurrencyOf, fxRateOf, isForeignEntry } from "./fx";
 import type {
   Account,
   DateRange,
@@ -50,7 +51,11 @@ export interface EntryValidationIssue {
   severity: "critical" | "high" | "medium" | "low";
 }
 
-export function validateEntry(entry: JournalEntry, accounts?: Account[]): EntryValidationIssue[] {
+export function validateEntry(
+  entry: JournalEntry,
+  accounts?: Account[],
+  options: { baseCurrency?: string } = {},
+): EntryValidationIssue[] {
   const issues: EntryValidationIssue[] = [];
   const totals = entryTotals(entry);
   if (!entry.lines || entry.lines.length === 0) {
@@ -72,6 +77,14 @@ export function validateEntry(entry: JournalEntry, accounts?: Account[]): EntryV
   }
   if (!entry.description || entry.description.trim().length < 3) {
     issues.push({ code: "MISSING_DESCRIPTION", message: "وصف القيد مفقود أو قصير جداً", severity: "medium" });
+  }
+  const fx = fxRateOf(entry, options.baseCurrency);
+  if (isForeignEntry(entry, options.baseCurrency) && !fx.valid) {
+    issues.push({
+      code: "FOREIGN_WITHOUT_RATE",
+      message: `القيد بعملة ${fx.currency} بلا سعر صرف صالح مقابل عملة الأساس؛ لا يمكن ترحيله بدقة.`,
+      severity: "critical",
+    });
   }
   const codes = new Set((accounts ?? []).map((a) => a.code.trim()));
   for (const line of entry.lines) {
@@ -130,6 +143,8 @@ export interface MovementResult {
   movements: Map<string, AccountMovement>;
   unknownAccounts: string[];
   unbalancedEntries: JournalEntry[];
+  /** قيود بعملة أجنبية بلا سعر صرف صالح؛ لم تُحوَّل وتحتاج تصحيحاً. */
+  foreignWithoutRate: JournalEntry[];
   entryCount: number;
 }
 
@@ -145,7 +160,7 @@ function emptyMovement(code: string, account: Account | null): AccountMovement {
 }
 
 export function computeMovements(
-  ledger: Pick<Ledger, "accounts" | "entries">,
+  ledger: Pick<Ledger, "accounts" | "entries"> & { currency?: string },
   range: DateRange = {},
 ): MovementResult {
   const byCode = new Map<string, Account>();
@@ -154,6 +169,8 @@ export function computeMovements(
   const movements = new Map<string, AccountMovement>();
   const unknown = new Set<string>();
   const unbalanced: JournalEntry[] = [];
+  const foreignWithoutRate: JournalEntry[] = [];
+  const baseCurrency = baseCurrencyOf(ledger.currency);
 
   const touch = (code: string): AccountMovement => {
     let m = movements.get(code);
@@ -186,12 +203,16 @@ export function computeMovements(
     const totals = entryTotals(entry);
     if (!totals.balanced) unbalanced.push(entry);
     counted += 1;
+    // كل سطور القيد تُحوَّل بالسعر نفسه، فيبقى القيد متوازناً بعد التحويل.
+    const fx = fxRateOf(entry, baseCurrency);
+    if (isForeignEntry(entry, baseCurrency) && !fx.valid) foreignWithoutRate.push(entry);
+    const factor = fx.valid ? fx.rate : new Decimal(1);
     for (const line of entry.lines) {
       const code = line.accountCode?.trim();
       if (!code) continue;
       const m = touch(code);
-      const debit = dec(line.debit);
-      const credit = dec(line.credit);
+      const debit = dec(line.debit).times(factor);
+      const credit = dec(line.credit).times(factor);
       if (beforeRange) {
         m.openingDebit = m.openingDebit.plus(debit);
         m.openingCredit = m.openingCredit.plus(credit);
@@ -202,15 +223,22 @@ export function computeMovements(
     }
   }
 
-  return { movements, unknownAccounts: [...unknown], unbalancedEntries: unbalanced, entryCount: counted };
+  return {
+    movements,
+    unknownAccounts: [...unknown],
+    unbalancedEntries: unbalanced,
+    foreignWithoutRate,
+    entryCount: counted,
+  };
 }
 
 export function buildTrialBalance(
-  ledger: Pick<Ledger, "accounts" | "entries">,
+  ledger: Pick<Ledger, "accounts" | "entries"> & { currency?: string },
   range: DateRange = {},
   options: { includeZero?: boolean } = {},
 ): TrialBalance {
-  const { movements, unknownAccounts, unbalancedEntries, entryCount } = computeMovements(ledger, range);
+  const { movements, unknownAccounts, unbalancedEntries, foreignWithoutRate, entryCount } =
+    computeMovements(ledger, range);
   const rows: TrialBalanceRow[] = [];
 
   for (const m of movements.values()) {
@@ -276,6 +304,7 @@ export function buildTrialBalance(
     to: range.to,
     entryCount,
     unknownAccounts,
+    foreignWithoutRate: foreignWithoutRate.map((entry) => entry.entryNumber),
   } as TrialBalance;
 }
 
@@ -288,7 +317,7 @@ export interface AccountBalance {
 }
 
 export function accountBalancesAt(
-  ledger: Pick<Ledger, "accounts" | "entries">,
+  ledger: Pick<Ledger, "accounts" | "entries"> & { currency?: string },
   asOf: string,
 ): Map<string, AccountBalance> {
   const { movements } = computeMovements(ledger, { to: asOf });

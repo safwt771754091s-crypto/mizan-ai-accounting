@@ -71,6 +71,20 @@ const entryFields = [
     required: false,
     aliases: ["الفرع", "فرع", "branch", "location"],
   },
+  {
+    key: "currency",
+    label: "العملة",
+    type: "text" as const,
+    required: false,
+    aliases: ["العملة", "عملة", "currency", "ccy"],
+  },
+  {
+    key: "exchangeRate",
+    label: "سعر الصرف",
+    type: "text" as const,
+    required: false,
+    aliases: ["سعر الصرف", "سعر التحويل", "exchange rate", "fx rate"],
+  },
 ];
 
 const invoiceFields = [

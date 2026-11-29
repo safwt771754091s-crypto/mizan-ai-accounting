@@ -130,7 +130,13 @@ export async function POST(request: Request) {
     }
 
     const validation = validateRows({ rows: sheet.rows, schema, mapping: input.mapping });
-    const plan = buildImportPlan({ dataset, rows: validation.rows, issues: validation.issues });
+    const companyCurrency = gate.state.access.company.currency;
+    const plan = buildImportPlan({
+      dataset,
+      rows: validation.rows,
+      issues: validation.issues,
+      baseCurrency: companyCurrency,
+    });
 
     const blocking = plan.issues.filter((issue) => issue.level === "error");
     if (blocking.length) {
@@ -145,7 +151,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const postingIssues = checkPostableEntries(plan.entries);
+    const postingIssues = checkPostableEntries(plan.entries, companyCurrency);
     if (postingIssues.length) {
       return NextResponse.json(
         {

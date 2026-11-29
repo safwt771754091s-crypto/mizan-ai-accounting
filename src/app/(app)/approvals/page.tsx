@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { CheckCircle2, FileClock, PenLine } from "lucide-react";
-import { formatMoney } from "@/lib/accounting/money";
+import { dec, formatMoney } from "@/lib/accounting/money";
+import { convertToBase } from "@/lib/accounting/fx";
+import type { JournalEntry } from "@/lib/accounting/types";
 import { statusLabel } from "@/lib/accounting/workflow";
 import { loadCompanyContext } from "@/lib/data/context";
 import { AccessDenied, NoCompanyState } from "@/components/app/blocks";
@@ -45,8 +47,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
 
   const companyId = ctx.company.id;
   const currency = ctx.company.currency;
-  const amountOf = (entry: { lines: Array<{ debit: string | number }> }) =>
-    entry.lines.reduce((total, line) => total + Number(line.debit || 0), 0);
+  // مبلغ القيد يُعرض بعملة الشركة؛ القيد الأجنبي يُحوَّل بسعر صرفه.
+  const amountOf = (entry: JournalEntry) =>
+    entry.lines.reduce((total, line) => total.plus(convertToBase(line.debit, entry, currency)), dec(0)).toNumber();
 
   const submitted = ctx.data.entries.filter((entry) => entry.status === "submitted");
   const approved = ctx.data.entries.filter((entry) => entry.status === "approved");
