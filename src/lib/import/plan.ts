@@ -1,4 +1,5 @@
 import { toMoney } from "../accounting/money";
+import { baseCurrencyOf } from "../accounting/fx";
 import { SUBTYPE_META } from "../accounting/accounts";
 import type { AccountSubtype, AccountType } from "../accounting/types";
 import { normalizeArabic } from "../utils/similarity";
@@ -85,8 +86,11 @@ export function buildImportPlan(params: {
   dataset: ImportDataset;
   rows: NormalizedRow[];
   issues: ImportIssue[];
+  /** عملة الشركة الأساسية؛ تُستخدم لتمييز القيود الأجنبية. الافتراضي SAR. */
+  baseCurrency?: string;
 }): ImportPlan {
   const { dataset, rows } = params;
+  const baseCurrency = baseCurrencyOf(params.baseCurrency);
   const issues = [...params.issues];
   const warnings: string[] = [];
   const accounts: ImportPlan["accounts"] = [];
@@ -192,10 +196,10 @@ export function buildImportPlan(params: {
       const currency = first.values.currency?.trim().toUpperCase() || undefined;
       const rawRate = first.values.exchangeRate?.trim();
       const exchangeRate = rawRate ? toMoney(rawRate).toNumber() : undefined;
-      if (currency && currency !== "SAR" && (!exchangeRate || exchangeRate <= 0)) {
+      if (currency && currency !== baseCurrency && (!exchangeRate || exchangeRate <= 0)) {
         addWarning(
           "MISSING_EXCHANGE_RATE",
-          `القيد ${key} بعملة ${currency} دون سعر صرف صالح؛ سيُرجَّح كقيد يحتاج تصحيحاً قبل الترحيل.`,
+          `القيد ${key} بعملة ${currency} دون سعر صرف صالح مقابل عملة الشركة (${baseCurrency})؛ سيُرفض الاستيراد حتى يُضاف السعر.`,
           first.rowNumber,
         );
       }

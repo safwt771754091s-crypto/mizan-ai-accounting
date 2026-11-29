@@ -1,5 +1,6 @@
 import { dec } from "../accounting/money";
 import { entryTotals } from "../accounting/engine";
+import { baseCurrencyOf, fxRateOf, isForeignEntry, normalizeCurrency } from "../accounting/fx";
 import type { ImportEntryDraft } from "./types";
 
 export interface PostingIssue {
@@ -12,9 +13,21 @@ export interface PostingIssue {
  * فحص أخير قبل الحفظ: يمنع ترحيل أي قيد غير صالح مهما كان مصدر الخطة.
  * دفاع في العمق بجانب فحص الاستيراد، لأن الحفظ هو آخر نقطة قبل قاعدة البيانات.
  */
-export function checkPostableEntries(entries: ImportEntryDraft[]): PostingIssue[] {
+export function checkPostableEntries(
+  entries: ImportEntryDraft[],
+  baseCurrency?: string | null,
+): PostingIssue[] {
   const issues: PostingIssue[] = [];
+  const base = baseCurrencyOf(baseCurrency);
   for (const entry of entries) {
+    // عملة أجنبية بلا سعر صرف صالح تُنتج أرقاماً غير محوَّلة؛ تُرفض قبل الحفظ.
+    if (isForeignEntry(entry, base) && !fxRateOf(entry, base).valid) {
+      issues.push({
+        entryNumber: entry.entryNumber,
+        code: "MISSING_EXCHANGE_RATE",
+        message: `القيد ${entry.entryNumber} بعملة ${normalizeCurrency(entry.currency)} بلا سعر صرف صالح مقابل عملة الشركة (${base}).`,
+      });
+    }
     // السطور الصفرية لا تحمل مبلغاً ولا تُبطل القيد؛ تُستبعد من الفحص بدل رفض الاستيراد كله
     const lines = (entry.lines ?? []).filter((line) => !dec(line.debit).isZero() || !dec(line.credit).isZero());
     if (!lines.length) continue;
