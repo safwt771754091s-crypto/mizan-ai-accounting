@@ -8,6 +8,7 @@ import {
   Bot,
   CalendarRange,
   ClipboardCheck,
+  Coins,
   History,
   Lightbulb,
   Building2,
@@ -71,6 +72,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { href: "/statements", label: "القوائم المالية", icon: FileText, permission: "reports.view" },
       { href: "/analysis", label: "التحليل المالي", icon: TrendingUp, permission: "reports.view" },
+      { href: "/fx", label: "العملات وفروق الصرف", icon: Coins, permission: "reports.view" },
       { href: "/reports", label: "التقارير", icon: Wallet, permission: "reports.view" },
     ],
   },
