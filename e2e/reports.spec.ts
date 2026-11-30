@@ -8,7 +8,8 @@ test("التقرير الشامل يعرض الأقسام ويصدّر Excel", a
   await expect(page.getByText("1. الملخص التنفيذي")).toBeVisible();
   await expect(page.getByText("3. قائمة الدخل")).toBeVisible();
   await expect(page.getByText("4. قائمة المركز المالي")).toBeVisible();
-  await expect(page.getByText("16. القيود على التحليل وإخلاء المسؤولية")).toBeVisible();
+  await expect(page.getByText("8. العملات وفروق الصرف")).toBeVisible();
+  await expect(page.getByText("17. القيود على التحليل وإخلاء المسؤولية")).toBeVisible();
   await expect(page.getByText(/تحليل مساعد/).first()).toBeVisible();
 
   const href = await page.getByRole("link", { name: "تصدير Excel" }).first().getAttribute("href");

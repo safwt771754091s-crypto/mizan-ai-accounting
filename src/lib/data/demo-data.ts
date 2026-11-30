@@ -599,6 +599,7 @@ export function buildDemoData(): Record<string, CompanyData> {
     batches: [],
     records: [],
     findingStates: [],
+    fxRates: [],
     logs: [],
   };
 
@@ -642,6 +643,7 @@ export function buildDemoData(): Record<string, CompanyData> {
     batches: [],
     records: [],
     findingStates: [],
+    fxRates: [],
     logs: [],
   };
 
@@ -686,6 +688,7 @@ export function buildDemoData(): Record<string, CompanyData> {
     batches: [],
     records: [],
     findingStates: [],
+    fxRates: [],
     logs: [],
   };
 
