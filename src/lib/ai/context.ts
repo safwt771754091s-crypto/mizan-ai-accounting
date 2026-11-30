@@ -4,6 +4,7 @@ import { buildFinancialAnalysis } from "@/lib/accounting/ratios";
 import { detectAuditFindings } from "@/lib/accounting/findings";
 import { detectDuplicates } from "@/lib/accounting/duplicates";
 import { detectAnomalies } from "@/lib/accounting/anomalies";
+import { compareBudgets, fiscalYearOf, fiscalYearRange } from "@/lib/accounting/budgets";
 import { formatMoney } from "@/lib/accounting/money";
 import type { Ledger } from "@/lib/accounting/types";
 import type { Company, CompanyData } from "@/lib/data/types";
@@ -55,6 +56,25 @@ export interface AssistantContext {
     recommendation: string;
   }>;
   anomalies: Array<{ title: string; severity: string; amount: number; reasons: string[] }>;
+  /** الموازنة السنوية والمنفذ حتى نهاية الفترة؛ null عند غياب البنود. */
+  budget: {
+    fiscalYear: number;
+    from: string;
+    to: string;
+    lines: Array<{
+      accountCode: string;
+      accountName: string;
+      type: string;
+      budget: number;
+      actual: number;
+      variance: number;
+      utilization: number | null;
+      status: string;
+    }>;
+    revenue: { budget: number; actual: number; variance: number };
+    expense: { budget: number; actual: number; variance: number };
+    unbudgetedAccounts: string[];
+  } | null;
   sources: string[];
 }
 
@@ -76,6 +96,20 @@ export function buildAssistantContext({
   const findings = detectAuditFindings(ledger, period);
   const duplicates = detectDuplicates(ledger, period);
   const anomalies = detectAnomalies(ledger, period);
+  const budgetFiscalYear = fiscalYearOf(period.to, company.fiscalYearStart);
+  const budgetRange = fiscalYearRange(budgetFiscalYear, company.fiscalYearStart);
+  const budgetComparison = compareBudgets({
+    ledger,
+    budgets: (data.budgets ?? []).map((budget) => ({
+      accountCode: budget.accountCode,
+      fiscalYear: budget.fiscalYear,
+      amount: budget.amount,
+      note: budget.note,
+    })),
+    fiscalYear: budgetFiscalYear,
+    fiscalYearStart: company.fiscalYearStart,
+    range: { from: budgetRange.from, to: period.to < budgetRange.from ? budgetRange.to : period.to },
+  });
 
   return {
     company: {
@@ -143,6 +177,37 @@ export function buildAssistantContext({
       amount: anomaly.amount,
       reasons: anomaly.reasons,
     })),
+    budget: budgetComparison.hasBudgets
+      ? {
+          fiscalYear: budgetComparison.fiscalYear,
+          from: budgetComparison.from,
+          to: budgetComparison.to,
+          lines: [...budgetComparison.lines]
+            .sort((a, b) => b.budget.minus(a.budget).toNumber())
+            .slice(0, 12)
+            .map((line) => ({
+              accountCode: line.accountCode,
+              accountName: line.accountName,
+              type: line.type,
+              budget: line.budget.toNumber(),
+              actual: line.actual.toNumber(),
+              variance: line.variance.toNumber(),
+              utilization: line.utilization,
+              status: line.status,
+            })),
+          revenue: {
+            budget: budgetComparison.revenue.budget.toNumber(),
+            actual: budgetComparison.revenue.actual.toNumber(),
+            variance: budgetComparison.revenue.variance.toNumber(),
+          },
+          expense: {
+            budget: budgetComparison.expense.budget.toNumber(),
+            actual: budgetComparison.expense.actual.toNumber(),
+            variance: budgetComparison.expense.variance.toNumber(),
+          },
+          unbudgetedAccounts: budgetComparison.unbudgetedAccounts,
+        }
+      : null,
     sources: [
       `قيود مرحّلة: ${trial.entryCount}`,
       `حسابات: ${data.accounts.length}`,

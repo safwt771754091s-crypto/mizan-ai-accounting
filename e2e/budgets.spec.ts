@@ -28,3 +28,19 @@ test("إضافة بند موازنة تظهر في الجدول مع الفعل�
   await expect(page.getByText("9. الموازنة مقابل الفعلي")).toBeVisible();
   await expect(page.getByText(/المنفذ/).first()).toBeVisible();
 });
+
+test("المساعد يجيب عن الموازنة من البنود المحفوظة", async ({ page }) => {
+  await login(page);
+  await page.goto("/budgets?year=2025");
+  await page.locator('select[name="accountCode"]').selectOption("6010");
+  await page.locator('input[name="amount"]').fill("1000");
+  await page.getByRole("button", { name: "حفظ البند" }).click();
+  await expect(page.getByText(/حُفظت موازنة الحساب 6010/)).toBeVisible({ timeout: 30_000 });
+
+  await page.goto("/assistant");
+  const box = page.getByRole("textbox").first();
+  await box.fill("ما المنفذ من الموازنة؟");
+  await page.getByRole("button", { name: /إرسال|اسأل/ }).first().click();
+  await expect(page.getByText(/الموازنة مقابل الفعلي للسنة المالية/)).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByText(/الرواتب والأجور/).first()).toBeVisible();
+});
