@@ -181,3 +181,30 @@ export function RatioBarChart({ data }: { data: Array<{ name: string; value: num
     </div>
   );
 }
+
+export interface BudgetPoint {
+  name: string;
+  budget: number;
+  actual: number;
+}
+
+/** موازنة مقابل فعلي لكل حساب: عمودان متجاوران لكل سطر. */
+export function BudgetComparisonChart({ data, currency }: { data: BudgetPoint[]; currency: string }) {
+  const symbol = currencySymbol(currency);
+  return (
+    <ResponsiveContainer width="100%" height={320}>
+      <BarChart data={data} margin={{ top: 8, right: 12, left: 12, bottom: 8 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8e5" vertical={false} />
+        <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} height={50} />
+        <YAxis tick={{ fontSize: 11 }} tickFormatter={(value: number) => formatNumber(value, 0)} width={70} />
+        <Tooltip
+          formatter={(value, name) => [`${formatNumber(Number(value))} ${symbol}`, name === "budget" ? "الموازنة" : "الفعلي"]}
+          contentStyle={{ direction: "rtl", fontSize: 12 }}
+        />
+        <Legend formatter={(value) => (value === "budget" ? "الموازنة" : "الفعلي")} />
+        <Bar dataKey="budget" fill="#0b4234" radius={[6, 6, 0, 0]} />
+        <Bar dataKey="actual" fill="#38b8a7" radius={[6, 6, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}

@@ -16,6 +16,7 @@ import type {
   ActivityLog,
   AppUser,
   AuditLog,
+  Budget,
   Company,
   CompanyData,
   CompanyMember,
@@ -272,7 +273,7 @@ class SupabaseRepository implements Repository {
 
   async getCompanyData(companyId: string): Promise<CompanyData> {
     const supabase = await createSupabaseServerClient();
-    const [accountsRes, entriesRes, linesRes, periodsRes, batchesRes, recordsRes, findingsRes, fxRes, logsRes] =
+    const [accountsRes, entriesRes, linesRes, periodsRes, batchesRes, recordsRes, findingsRes, fxRes, budgetRes, logsRes] =
       await Promise.all([
         supabase.from("accounts").select("*").eq("company_id", companyId).order("code"),
         supabase.from("journal_entries").select("*").eq("company_id", companyId).order("entry_date"),
@@ -282,6 +283,7 @@ class SupabaseRepository implements Repository {
         supabase.from("imported_records").select("*").eq("company_id", companyId).limit(2000),
         supabase.from("audit_findings").select("*").eq("company_id", companyId),
         supabase.from("fx_rates").select("*").eq("company_id", companyId).order("as_of", { ascending: false }),
+        supabase.from("budgets").select("*").eq("company_id", companyId).order("fiscal_year", { ascending: false }),
         supabase.from("activity_logs").select("*").eq("company_id", companyId).order("created_at", { ascending: false }).limit(50),
       ]);
 
@@ -341,6 +343,17 @@ class SupabaseRepository implements Repository {
         note: row.note ? String(row.note) : null,
         updatedAt: str(row, "updated_at"),
         updatedBy: str(row, "updated_by"),
+      })),
+      budgets: ((budgetRes.data ?? []) as Row[]).map((row) => ({
+        id: str(row, "id"),
+        companyId: str(row, "company_id"),
+        fiscalYear: num(row, "fiscal_year"),
+        accountCode: str(row, "account_code"),
+        amount: num(row, "amount"),
+        note: (row.note as string | null) ?? null,
+        createdAt: str(row, "created_at"),
+        updatedAt: str(row, "updated_at"),
+        updatedBy: (row.created_by as string | null) ?? null,
       })),
       fxRates: ((fxRes.data ?? []) as Row[]).map((row) => ({
         id: str(row, "id"),
@@ -624,6 +637,94 @@ class SupabaseRepository implements Repository {
         updatedBy: userId,
       },
     };
+  }
+
+  async listBudgets(companyId: string): Promise<Budget[]> {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase
+      .from("budgets")
+      .select("*")
+      .eq("company_id", companyId)
+      .order("fiscal_year", { ascending: false });
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: str(row, "id"),
+      companyId: str(row, "company_id"),
+      fiscalYear: num(row, "fiscal_year"),
+      accountCode: str(row, "account_code"),
+      amount: num(row, "amount"),
+      note: (row.note as string | null) ?? null,
+      createdAt: str(row, "created_at"),
+      updatedAt: str(row, "updated_at"),
+      updatedBy: (row.created_by as string | null) ?? null,
+    }));
+  }
+
+  async saveBudget(
+    companyId: string,
+    userId: string,
+    input: { fiscalYear: number; accountCode: string; amount: number; note?: string | null },
+  ): Promise<{ ok: boolean; error?: string; budget?: Budget }> {
+    const accountCode = input.accountCode.trim();
+    if (!accountCode) return { ok: false, error: "اختر حساباً للموازنة." };
+    if (!Number.isInteger(input.fiscalYear) || input.fiscalYear < 1900 || input.fiscalYear > 2200) {
+      return { ok: false, error: "السنة المالية غير صالحة." };
+    }
+    if (!Number.isFinite(input.amount) || input.amount < 0) {
+      return { ok: false, error: "مبلغ الموازنة يجب أن يكون صفراً أو أكبر." };
+    }
+    const supabase = await createSupabaseServerClient();
+    const { data: accountRow } = await supabase
+      .from("accounts")
+      .select("code, type")
+      .eq("company_id", companyId)
+      .eq("code", accountCode)
+      .maybeSingle();
+    const accountType = (accountRow as Row | null)?.type;
+    if (!accountType) return { ok: false, error: "الحساب غير موجود في دليل الحسابات." };
+    if (accountType !== "revenue" && accountType !== "expense") {
+      return { ok: false, error: "الموازنة تُعدّ لحسابات الإيرادات والمصروفات فقط." };
+    }
+
+    const { data, error } = await supabase
+      .from("budgets")
+      .upsert(
+        {
+          company_id: companyId,
+          fiscal_year: input.fiscalYear,
+          account_code: accountCode,
+          amount: input.amount,
+          note: input.note ?? null,
+          created_by: userId,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "company_id,fiscal_year,account_code" },
+      )
+      .select("*")
+      .single();
+    if (error) return { ok: false, error: error.message };
+    const row = data as Row;
+    return {
+      ok: true,
+      budget: {
+        id: str(row, "id"),
+        companyId,
+        fiscalYear: num(row, "fiscal_year"),
+        accountCode: str(row, "account_code"),
+        amount: num(row, "amount"),
+        note: (row.note as string | null) ?? null,
+        createdAt: str(row, "created_at"),
+        updatedAt: str(row, "updated_at"),
+        updatedBy: userId,
+      },
+    };
+  }
+
+  async deleteBudget(companyId: string, userId: string, budgetId: string): Promise<{ ok: boolean; error?: string }> {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.from("budgets").delete().eq("company_id", companyId).eq("id", budgetId);
+    if (error) return { ok: false, error: error.message };
+    void userId;
+    return { ok: true };
   }
 
   async listMembers(companyId: string): Promise<Array<CompanyMember & { user: AppUser }>> {

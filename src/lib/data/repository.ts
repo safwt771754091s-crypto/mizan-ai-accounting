@@ -8,6 +8,7 @@ import { canWrite } from "./types";
 import type {
   ActivityLog,
   AppUser,
+  Budget,
   Company,
   CompanyData,
   Proposal,
@@ -123,6 +124,13 @@ export interface Repository {
   updateMemberRole(companyId: string, memberId: string, role: MemberRole): Promise<void>;
   removeMember(companyId: string, memberId: string): Promise<void>;
   listUsers(): Promise<AppUser[]>;
+  listBudgets(companyId: string): Promise<Budget[]>;
+  saveBudget(
+    companyId: string,
+    userId: string,
+    input: { fiscalYear: number; accountCode: string; amount: number; note?: string | null },
+  ): Promise<{ ok: boolean; error?: string; budget?: Budget }>;
+  deleteBudget(companyId: string, userId: string, budgetId: string): Promise<{ ok: boolean; error?: string }>;
   listActivity(companyId: string, limit?: number): Promise<ActivityLog[]>;
   log(
     companyId: string | null,
@@ -153,6 +161,7 @@ function emptyCompanyData(companyId: string, fiscalYearStart: string): CompanyDa
     records: [],
     findingStates: [],
     fxRates: [],
+    budgets: [],
     logs: [],
   };
 }
@@ -495,6 +504,84 @@ class DemoRepository implements Repository {
       };
       data.fxRates.push(created);
       return { ok: true, rate: created };
+    });
+  }
+
+  async listBudgets(companyId: string): Promise<Budget[]> {
+    const store = await readStore();
+    const data = store.data[companyId];
+    if (!data) return [];
+    return [...(data.budgets ?? [])].sort(
+      (a, b) => b.fiscalYear - a.fiscalYear || a.accountCode.localeCompare(b.accountCode),
+    );
+  }
+
+  async saveBudget(
+    companyId: string,
+    userId: string,
+    input: { fiscalYear: number; accountCode: string; amount: number; note?: string | null },
+  ): Promise<{ ok: boolean; error?: string; budget?: Budget }> {
+    const access = await this.getCompanyAccess(userId, companyId);
+    if (!access) return { ok: false, error: "لا تملك صلاحية الوصول إلى هذه الشركة." };
+    if (access.role === "viewer" || access.role === "auditor") {
+      return { ok: false, error: "لا تملك صلاحية تعديل الموازنة." };
+    }
+    const accountCode = input.accountCode.trim();
+    if (!accountCode) return { ok: false, error: "اختر حساباً للموازنة." };
+    if (!Number.isInteger(input.fiscalYear)) return { ok: false, error: "السنة المالية غير صالحة." };
+    if (!Number.isFinite(input.amount) || input.amount < 0) {
+      return { ok: false, error: "مبلغ الموازنة يجب أن يكون صفراً أو أكبر." };
+    }
+
+    return mutateStore((store) => {
+      const data = store.data[companyId];
+      if (!data) return { ok: false, error: "بيانات الشركة غير متاحة." };
+      const account = data.accounts.find((item) => item.code === accountCode);
+      if (!account) return { ok: false, error: "الحساب غير موجود في دليل الحسابات." };
+      if (account.type !== "revenue" && account.type !== "expense") {
+        return { ok: false, error: "الموازنة تُعدّ لحسابات الإيرادات والمصروفات فقط." };
+      }
+      data.budgets ??= [];
+      const now = new Date().toISOString();
+      const existing = data.budgets.find(
+        (item) => item.fiscalYear === input.fiscalYear && item.accountCode === accountCode,
+      );
+      if (existing) {
+        existing.amount = input.amount;
+        existing.note = input.note ?? null;
+        existing.updatedAt = now;
+        existing.updatedBy = userId;
+        return { ok: true, budget: existing };
+      }
+      const created: Budget = {
+        id: `budget-${accountCode}-${input.fiscalYear}-${Date.now().toString(36)}`,
+        companyId,
+        fiscalYear: input.fiscalYear,
+        accountCode,
+        amount: input.amount,
+        note: input.note ?? null,
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: userId,
+      };
+      data.budgets.push(created);
+      return { ok: true, budget: created };
+    });
+  }
+
+  async deleteBudget(companyId: string, userId: string, budgetId: string): Promise<{ ok: boolean; error?: string }> {
+    const access = await this.getCompanyAccess(userId, companyId);
+    if (!access) return { ok: false, error: "لا تملك صلاحية الوصول إلى هذه الشركة." };
+    if (access.role === "viewer" || access.role === "auditor") {
+      return { ok: false, error: "لا تملك صلاحية تعديل الموازنة." };
+    }
+    return mutateStore((store) => {
+      const data = store.data[companyId];
+      if (!data) return { ok: false, error: "بيانات الشركة غير متاحة." };
+      const before = (data.budgets ?? []).length;
+      data.budgets = (data.budgets ?? []).filter((item) => item.id !== budgetId);
+      if (data.budgets.length === before) return { ok: false, error: "سطر الموازنة غير موجود." };
+      return { ok: true };
     });
   }
 
