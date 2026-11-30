@@ -10,6 +10,7 @@ import {
 } from "./engine";
 import { buildBalanceSheet } from "./statements";
 import { fxRateOf, isForeignEntry } from "./fx";
+import { detectRealizedFxDifferences } from "./fx-differences";
 import type { Account, AuditFinding, DateRange, JournalEntry, Ledger, Severity } from "./types";
 
 export interface FindingOptions extends DateRange {
@@ -391,6 +392,38 @@ export function detectAuditFindings(
         }),
       );
     }
+  }
+
+  // فروق العملة المحققة: تُكشف فقط عند وجود ربط صريح (نفس الحساب والمرجع والعملة).
+  for (const diff of detectRealizedFxDifferences(ledger, { baseCurrency: ledger.currency, from, to: asOf })) {
+    const amount = money(diff.difference);
+    findings.push(
+      finding({
+        code: "FX_REALIZED_DIFFERENCE",
+        title: amount >= 0 ? "فرق عملة محقق (ربح)" : "فرق عملة محقق (خسارة)",
+        description: `الحساب ${diff.accountCode} · مرجع ${diff.reference}: سُدِّد ${diff.settledForeign.toString()} ${diff.currency} بسعر ${diff.settlementRate.toFixed(4)} مقابل سعر أصلي ${diff.originalRate.toFixed(4)}، بفرق ${Math.abs(amount)} ${ledger.currency}.`,
+        severity: Math.abs(amount) >= 1000 ? "medium" : "low",
+        category: "currency",
+        accountCode: diff.accountCode,
+        accountName: byCode.get(diff.accountCode)?.name ?? null,
+        entryNumber: diff.settlementEntryNumber,
+        source: "journal",
+        amount,
+        reason: "اختلاف سعر الصرف بين تاريخ القيد وتاريخ التسديد يُنتج فرقاً محققاً يجب تسويته في حساب فروق عملة.",
+        recommendation: "راجع حساب فروق العملة، وسجّل الفرق في القيد المرحّل إن لم يكن مسجلاً.",
+        confidence: 0.8,
+        evidence: {
+          reference: diff.reference,
+          currency: diff.currency,
+          originalEntry: diff.originalEntryNumber,
+          settlementEntry: diff.settlementEntryNumber,
+          originalRate: diff.originalRate.toFixed(4),
+          settlementRate: diff.settlementRate.toFixed(4),
+          settledForeign: diff.settledForeign.toString(),
+          partial: diff.partial ? "yes" : "no",
+        },
+      }),
+    );
   }
 
   let openingDebit = new Decimal(0);

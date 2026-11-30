@@ -71,6 +71,21 @@ export function normalBalanceOf(account: { type: AccountType; subtype: AccountSu
   return account.type === "asset" || account.type === "expense" ? "debit" : "credit";
 }
 
+/** البنود النقدية وحدها تُعاد تقييمها بالعملة الأجنبية؛ المخزون والأصول الثابتة وحقوق الملكية والإيرادات ليست نقدية. */
+const MONETARY_SUBTYPES: AccountSubtype[] = [
+  "cash",
+  "bank",
+  "receivable",
+  "payable",
+  "tax_payable",
+  "short_term_loan",
+  "long_term_liability",
+];
+
+export function isMonetaryAccount(account: { subtype: AccountSubtype }): boolean {
+  return MONETARY_SUBTYPES.includes(account.subtype);
+}
+
 export function isContraAccount(account: { subtype: AccountSubtype; isContra?: boolean }): boolean {
   if (typeof account.isContra === "boolean") return account.isContra;
   return SUBTYPE_META[account.subtype]?.isContra ?? false;
