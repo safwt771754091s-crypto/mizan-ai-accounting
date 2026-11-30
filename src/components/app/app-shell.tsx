@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { BookOpen, Bot, Building2, CalendarRange, ChevronDown, ClipboardCheck, Coins, Copy, FileSpreadsheet, FileText, History, Landmark, LayoutDashboard, Lightbulb, LogOut, Menu, Receipt, Scale, Settings, ShieldAlert, Table2, TrendingUp, Upload, Users, Wallet, X } from "lucide-react";
+import { BookOpen, Bot, Building2, CalendarRange, ChevronDown, ClipboardCheck, Coins, Copy, FileSpreadsheet, FileText, History, Landmark, LayoutDashboard, Lightbulb, LogOut, Menu, Receipt, Scale, Settings, ShieldAlert, Table2, Target, TrendingUp, Upload, Users, Wallet, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { MEMBER_ROLE_LABELS } from "@/lib/data/types";
 import type { Permission } from "@/lib/auth/permission-catalog";
@@ -48,6 +48,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
       { href: "/analysis", label: "التحليل المالي", icon: TrendingUp, permission: "reports.view" },
       { href: "/fx", label: "العملات وفروق الصرف", icon: Coins, permission: "reports.view" },
       { href: "/reconciliation", label: "مطابقة كشف البنك", icon: Landmark, permission: "reports.view" },
+      { href: "/budgets", label: "الموازنة مقابل الفعلي", icon: Target, permission: "reports.view" },
       { href: "/reports", label: "التقارير", icon: Wallet, permission: "reports.view" },
     ],
   },

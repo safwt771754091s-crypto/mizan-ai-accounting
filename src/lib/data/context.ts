@@ -28,6 +28,7 @@ const EMPTY_DATA: CompanyData = {
   records: [],
   findingStates: [],
   fxRates: [],
+  budgets: [],
   logs: [],
 };
 

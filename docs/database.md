@@ -117,6 +117,15 @@ create policy accounts_write on public.accounts for all
 - بلا حذف: السعر أثر مراجعة؛ التصحيح بسعر أحدث في تاريخ لاحق.
 - يُستخدم في صفحة `/fx` وفي القسم 8 من التقرير الشامل وتصدير Excel.
 
+## جدول الموازنات (0009)
+
+- `budgets(id, company_id, fiscal_year, account_code, amount, note, created_by, created_at, updated_at)`
+  — قيد فريد على `(company_id, fiscal_year, account_code)`: حفظ البند نفسه يحدّث المبلغ (upsert).
+- `fiscal_year` بين 1900 و2200، و`amount >= 0`.
+- `account_code` نص لا مفتاح أجنبي: دليل الحسابات يُدار في التطبيق، ويُتحقق من وجود الحساب ونوعه (إيراد/مصروف) قبل الحفظ.
+- قراءة بـ `reports.view`، كتابة وحذف بـ `journal.create` (الموازنة قرار إداري محاسبي).
+- يُستخدم في صفحة `/budgets` ومحرك `compareBudgets`؛ لا يدخل في أي قيد أو ترحيل.
+
 ## تطبيق الترحيلات
 
 عبر SQL Editor في Supabase بالترتيب، أو باستخدام Supabase CLI:

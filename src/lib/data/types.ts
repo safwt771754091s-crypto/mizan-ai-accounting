@@ -120,6 +120,18 @@ export interface FxRate {
   updatedBy?: string | null;
 }
 
+export interface Budget {
+  id: string;
+  companyId: string;
+  fiscalYear: number;
+  accountCode: string;
+  amount: number;
+  note?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  updatedBy?: string | null;
+}
+
 export interface CompanyData {
   accounts: Account[];
   entries: JournalEntry[];
@@ -128,6 +140,7 @@ export interface CompanyData {
   records: ImportedRecord[];
   findingStates: FindingState[];
   fxRates: FxRate[];
+  budgets: Budget[];
   logs: ActivityLog[];
 }
 
