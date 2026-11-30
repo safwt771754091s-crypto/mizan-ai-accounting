@@ -10,6 +10,8 @@ import { buildFinancialAnalysis } from "@/lib/accounting/ratios";
 import { detectAuditFindings } from "@/lib/accounting/findings";
 import { detectDuplicates } from "@/lib/accounting/duplicates";
 import { detectAnomalies } from "@/lib/accounting/anomalies";
+import { compareBudgets, fiscalYearOf, fiscalYearRange } from "@/lib/accounting/budgets";
+import type { BudgetComparison } from "@/lib/accounting/budgets";
 import {
   buildCurrencyExposure,
   detectRealizedFxDifferences,
@@ -38,6 +40,8 @@ export interface ReportData {
     realized: RealizedFxDifference[];
     ratesUsed: Array<{ currency: string; rate: number; asOf: string }>;
   };
+  /** الموازنة السنوية والمنفذ منها حتى نهاية الفترة؛ null عند غياب بنود الموازنة. */
+  budget: BudgetComparison | null;
   kpis: Array<{ label: string; value: string; hint?: string }>;
   executiveSummary: string[];
   recommendations: string[];
@@ -80,6 +84,23 @@ export function buildReportData({
   const fxExposure = buildCurrencyExposure(ledger, { to: period.to });
   const fxRevaluation = revalueExposure(fxExposure, rateMap, period.to);
   const fxRealized = detectRealizedFxDifferences(ledger, period);
+
+  const budgetFiscalYear = fiscalYearOf(period.to, company.fiscalYearStart);
+  const budgetRange = fiscalYearRange(budgetFiscalYear, company.fiscalYearStart);
+  const budgetComparison = compareBudgets({
+    ledger,
+    budgets: (data.budgets ?? []).map((budget) => ({
+      accountCode: budget.accountCode,
+      fiscalYear: budget.fiscalYear,
+      amount: budget.amount,
+      note: budget.note,
+    })),
+    fiscalYear: budgetFiscalYear,
+    fiscalYearStart: company.fiscalYearStart,
+    // المنفذ من الموازنة: من بداية السنة المالية إلى نهاية فترة التقرير، لا السنة كاملة.
+    range: { from: budgetRange.from, to: period.to < budgetRange.from ? budgetRange.to : period.to },
+  });
+  const budget = budgetComparison.hasBudgets ? budgetComparison : null;
 
   const currency = company.currency;
   const grossMargin = income.netRevenue > 0 ? (income.grossProfit / income.netRevenue) * 100 : 0;
@@ -166,6 +187,18 @@ export function buildReportData({
     recommendations.push("استمرار المراجعة الدورية للملاحظات، وتوثيق مستندات القيود ذات المبالغ المرتفعة.");
   }
 
+  if (budget) {
+    const over = budget.lines.filter((line) => line.status === "over" || line.status === "under").slice(0, 2);
+    for (const line of over) {
+      recommendations.push(
+        `مراجعة بند «${line.accountName}»: الفعلي ${formatMoney(line.actual.toNumber(), currency)} مقابل موازنة ${formatMoney(
+          line.budget.toNumber(),
+          currency,
+        )} حتى ${period.to}.`,
+      );
+    }
+  }
+
   const sources = [
     `عدد القيود المرحّلة في الفترة: ${trial.entryCount}`,
     `عدد الحسابات في الدليل: ${data.accounts.length}`,
@@ -175,6 +208,9 @@ export function buildReportData({
           .map((batch) => `${batch.fileName} (${batch.rowCount} صف)`)
           .join("، ")}`
       : "لم تُسجل عمليات استيراد؛ البيانات قد تكون تجريبية أو مدخلة مباشرة.",
+    budget
+      ? `بنود الموازنة للسنة المالية ${budget.fiscalYear}: ${budget.lines.length} بنداً، والمنفذ محسوب حتى ${period.to}.`
+      : "لا بنود موازنة مسجلة للسنة المالية الحالية.",
     "مصدر الأرقام: محرك RAKAZ المحاسبي المحسوب من القيود المرحّلة فقط.",
   ];
 
@@ -186,6 +222,7 @@ export function buildReportData({
     "قائمة التدفقات النقدية مبنية بالطريقة غير المباشرة من التغيرات في النقدية والبنك، ولا تُعرض إذا لم تكف البيانات.",
     "إعادة تقييم العملات تعتمد على أسعار إقفال مُدخلة يدوياً؛ العملات بلا سعر لا تُقيَّم ولا يُفترض لها سعر.",
     "فروق العملة المحققة تُحتسب فقط بين قيود مرتبطة بنفس المرجع، وقد تبقى فروق غير مكتشفة لغياب المرجع.",
+    "الموازنة سنوية لكل حساب ولا تُوزَّع شهرياً؛ «المنفذ» هو حركة الفترة حتى تاريخ نهاية التقرير مقابل كامل الموازنة السنوية، فالمقارنة في منتصف السنة جزئية بطبيعتها.",
   ];
 
   return {
@@ -202,6 +239,7 @@ export function buildReportData({
     duplicates,
     anomalies,
     fx: { exposure: fxExposure, revaluation: fxRevaluation, realized: fxRealized, ratesUsed },
+    budget,
     kpis,
     executiveSummary,
     recommendations,

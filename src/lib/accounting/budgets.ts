@@ -61,6 +61,13 @@ export function fiscalYearRange(fiscalYear: number, fiscalYearStart: string): { 
   return { from, to: end.toISOString().slice(0, 10) };
 }
 
+/** السنة المالية التي يقع فيها تاريخ معيّن، بحسب بداية سنة الشركة. */
+export function fiscalYearOf(date: string, fiscalYearStart: string): number {
+  const year = Number(date.slice(0, 4));
+  const startMonthDay = fiscalYearStart.slice(5, 10);
+  return date.slice(5, 10) >= startMonthDay ? year : year - 1;
+}
+
 /**
  * النشاط بموجب طبيعة الحساب: الإيراد موجب بالدائن، والمصروف موجب بالمدين،
  * والحسابات المقابلة (مردودات، مجمع إهلاك) تُقلب لتبقى الموجبة مقداراً متوقعاً.

@@ -335,7 +335,96 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>9. تحليل المصروفات</CardTitle>
+            <div>
+              <CardTitle>9. الموازنة مقابل الفعلي</CardTitle>
+              <CardDescription>
+                {report.budget
+                  ? `الموازنة السنوية للسنة المالية ${report.budget.fiscalYear} والمنفذ منها حتى ${report.period.to}.`
+                  : "لا بنود موازنة مسجلة لهذه السنة المالية."}
+              </CardDescription>
+            </div>
+            {report.budget ? (
+              <Badge variant={report.budget.lines.some((line) => line.status === "over") ? "warning" : "success"}>
+                {report.budget.lines.filter((line) => line.status === "over").length} بند متجاوز
+              </Badge>
+            ) : null}
+          </CardHeader>
+          <CardContent className="p-0">
+            {report.budget ? (
+              <>
+                <TableWrap className="rounded-none border-0">
+                  <Table>
+                    <THead>
+                      <TR>
+                        <TH>الحساب</TH>
+                        <TH>الموازنة</TH>
+                        <TH>المنفذ</TH>
+                        <TH>الفرق</TH>
+                        <TH>الاستهلاك</TH>
+                        <TH>الحالة</TH>
+                      </TR>
+                    </THead>
+                    <TBody>
+                      {report.budget.lines.map((line) => (
+                        <TR key={line.accountCode}>
+                          <TD>
+                            <span className="font-semibold">{line.accountName}</span>
+                            <span className="block text-[10px] text-muted">{line.accountCode}</span>
+                          </TD>
+                          <TD className="num">{line.budget.toFixed(2)}</TD>
+                          <TD className="num">{line.actual.toFixed(2)}</TD>
+                          <TD>
+                            <Money value={line.variance.toNumber()} currency={ctx.currency} colored />
+                          </TD>
+                          <TD className="num">{line.utilization === null ? "—" : `${line.utilization.toFixed(1)}%`}</TD>
+                          <TD>
+                            <Badge
+                              variant={
+                                line.status === "over" ? "danger" : line.status === "under" ? "warning" : "success"
+                              }
+                            >
+                              {line.status === "over"
+                                ? "تجاوز"
+                                : line.status === "under"
+                                  ? "أقل من الموازنة"
+                                  : line.status === "no_budget"
+                                    ? "بلا موازنة"
+                                    : "داخل الموازنة"}
+                            </Badge>
+                          </TD>
+                        </TR>
+                      ))}
+                      <TR>
+                        <TD className="font-bold">إجمالي المصروفات</TD>
+                        <TD className="num font-bold">{report.budget.expense.budget.toFixed(2)}</TD>
+                        <TD className="num font-bold">{report.budget.expense.actual.toFixed(2)}</TD>
+                        <TD>
+                          <Money value={report.budget.expense.variance.toNumber()} currency={ctx.currency} colored />
+                        </TD>
+                        <TD className="num">—</TD>
+                        <TD>—</TD>
+                      </TR>
+                    </TBody>
+                  </Table>
+                </TableWrap>
+                <p className="border-t border-line px-4 py-3 text-[10px] leading-5 text-muted">
+                  المنفذ = حركة القيود المرحّلة من بداية السنة المالية حتى {report.period.to}، والموازنة سنوية كاملة؛
+                  فالمقارنة قبل نهاية السنة جزئية بطبيعتها. الحسابات ذات الحركة بلا موازنة لا تُحتسب في المجاميع.
+                </p>
+              </>
+            ) : (
+              <div className="p-4">
+                <Alert variant="info">
+                  لم تُسجَّل بنود موازنة لهذه السنة المالية. أضفها من صفحة «الموازنة مقابل الفعلي» ليظهر هذا القسم.
+                </Alert>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="print-page">
+          <CardHeader>
+            <CardTitle>10. تحليل المصروفات</CardTitle>
             <CardDescription>توزيع المصروفات حسب الحساب.</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -370,7 +459,7 @@ export default async function ReportsPage({
         <Card className="print-page">
           <CardHeader>
             <div>
-              <CardTitle>10. الأخطاء والملاحظات المكتشفة</CardTitle>
+              <CardTitle>11. الأخطاء والملاحظات المكتشفة</CardTitle>
               <CardDescription>{report.findings.length} ملاحظة — تمت مراجعة {reviewed} منها.</CardDescription>
             </div>
           </CardHeader>
@@ -409,7 +498,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>11. العمليات غير المعتادة</CardTitle>
+            <CardTitle>12. العمليات غير المعتادة</CardTitle>
             <CardDescription>مؤشرات إحصائية تحتاج مراجعة مستندات.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -434,7 +523,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>12. القيود المكررة المحتملة</CardTitle>
+            <CardTitle>13. القيود المكررة المحتملة</CardTitle>
             <CardDescription>لا يتم حذف أو تعديل أي قيد تلقائياً.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -463,7 +552,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>13. ملاحظات المراجعة</CardTitle>
+            <CardTitle>14. ملاحظات المراجعة</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs leading-7 text-ink/80">
             <p>• إجمالي الملاحظات: {report.findings.length}، منها {report.findings.filter((f) => f.severity === "critical").length} حرجة.</p>
@@ -476,7 +565,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>14. التوصيات</CardTitle>
+            <CardTitle>15. التوصيات</CardTitle>
           </CardHeader>
           <CardContent>
             <ol className="space-y-2 text-xs leading-7 text-ink/85">
@@ -495,7 +584,7 @@ export default async function ReportsPage({
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="print-page">
             <CardHeader>
-              <CardTitle>15. نطاق الفحص</CardTitle>
+              <CardTitle>16. نطاق الفحص</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1.5 text-[11px] leading-6 text-muted">
               <p>• الفترة: {report.period.from} — {report.period.to}</p>
@@ -508,7 +597,7 @@ export default async function ReportsPage({
 
           <Card className="print-page">
             <CardHeader>
-              <CardTitle>16. مصادر البيانات</CardTitle>
+              <CardTitle>17. مصادر البيانات</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1.5 text-[11px] leading-6 text-muted">
               {report.sources.map((source) => (
@@ -522,7 +611,7 @@ export default async function ReportsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-warning-500" />
-              17. القيود على التحليل وإخلاء المسؤولية
+              18. القيود على التحليل وإخلاء المسؤولية
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-[11px] leading-6 text-muted">

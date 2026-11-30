@@ -197,6 +197,57 @@ export async function GET(request: Request) {
     if (index > 1) row.getCell(3).numFmt = "#,##0.00;[Red]-#,##0.00";
   });
 
+  if (report.budget) {
+    const budgetSheet = workbook.addWorksheet("الموازنة مقابل الفعلي", { views: [{ rightToLeft: true }] });
+    budgetSheet.columns = [
+      { header: "الحساب", width: 40 },
+      { header: "الرمز", width: 12 },
+      { header: "النوع", width: 12 },
+      { header: `الموازنة (${company.currency})`, width: 20 },
+      { header: `المنفذ (${company.currency})`, width: 20 },
+      { header: "الفرق", width: 18 },
+      { header: "الاستهلاك %", width: 14 },
+      { header: "الحالة", width: 18 },
+    ];
+    headerRow(budgetSheet, [
+      "الحساب",
+      "الرمز",
+      "النوع",
+      `الموازنة (${company.currency})`,
+      `المنفذ (${company.currency})`,
+      "الفرق",
+      "الاستهلاك %",
+      "الحالة",
+    ]);
+    const statusLabel: Record<string, string> = {
+      over: "تجاوز الموازنة",
+      under: "أقل من الموازنة",
+      on_track: "داخل الموازنة",
+      no_budget: "بلا موازنة",
+    };
+    for (const line of report.budget.lines) {
+      const row = budgetSheet.addRow([
+        line.accountName,
+        line.accountCode,
+        line.type === "revenue" ? "إيراد" : "مصروف",
+        line.budget.toNumber(),
+        line.actual.toNumber(),
+        line.variance.toNumber(),
+        line.utilization === null ? "—" : line.utilization,
+        statusLabel[line.status] ?? line.status,
+      ]);
+      for (const cell of [row.getCell(4), row.getCell(5), row.getCell(6)]) {
+        cell.numFmt = "#,##0.00;[Red]-#,##0.00";
+      }
+      row.getCell(7).numFmt = "0.0";
+    }
+    budgetSheet.addRow([]);
+    const note = budgetSheet.addRow([
+      `السنة المالية ${report.budget.fiscalYear} — المنفذ من بداية السنة حتى ${report.period.to}. الموازنة سنوية كاملة؛ المقارنة قبل نهاية السنة جزئية.`,
+    ]);
+    note.font = { italic: true, color: { argb: "FF5F716B" }, size: 9 };
+  }
+
   const findings = workbook.addWorksheet("الملاحظات", { views: [{ rightToLeft: true }] });
   findings.columns = [
     { header: "الخطورة", width: 10 },
