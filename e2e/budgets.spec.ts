@@ -23,4 +23,8 @@ test("إضافة بند موازنة تظهر في الجدول مع الفعل�
   await expect(page.getByText("إيرادات المبيعات").first()).toBeVisible();
   await expect(page.getByText("900000.00").first()).toBeVisible();
   await expect(page.getByText(/داخل الموازنة|أقل من الموازنة|تجاوز الموازنة/).first()).toBeVisible();
+
+  await page.goto("/reports");
+  await expect(page.getByText("9. الموازنة مقابل الفعلي")).toBeVisible();
+  await expect(page.getByText(/المنفذ/).first()).toBeVisible();
 });

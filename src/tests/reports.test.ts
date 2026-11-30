@@ -78,3 +78,57 @@ describe("بناء التقرير الشامل", () => {
     expect(troubledReport.executiveSummary.join(" ")).toContain("فرق");
   });
 });
+
+describe("قسم الموازنة في التقرير الشامل", () => {
+  const budgetData = {
+    ...companyData,
+    budgets: [
+      { id: "b1", companyId: company.id, fiscalYear: 2025, accountCode: "4010", amount: 1_000_000 },
+    ],
+  };
+
+  it("لا يعرض قسماً عند غياب بنود الموازنة", () => {
+    expect(report.budget).toBeNull();
+    expect(report.sources.some((source) => source.includes("لا بنود موازنة"))).toBe(true);
+  });
+
+  it("يعرض المنفذ حتى نهاية الفترة مقابل الموازنة السنوية", () => {
+    const halfYear = buildReportData({
+      company,
+      data: budgetData,
+      ledger,
+      period: { from: "2025-01-01", to: "2025-06-30" },
+    });
+    const fullYear = buildReportData({
+      company,
+      data: budgetData,
+      ledger,
+      period: { from: "2025-01-01", to: "2025-12-31" },
+    });
+
+    const halfLine = halfYear.budget?.lines.find((item) => item.accountCode === "4010");
+    const fullLine = fullYear.budget?.lines.find((item) => item.accountCode === "4010");
+    expect(halfLine?.budget.toNumber()).toBe(1_000_000);
+    expect(halfYear.budget?.fiscalYear).toBe(2025);
+    expect(halfYear.sources.some((source) => source.includes("بنود الموازنة"))).toBe(true);
+    // المنفذ تراكمي: نصف السنة لا يتجاوز السنة كاملة.
+    expect(halfLine!.actual.lte(fullLine!.actual)).toBe(true);
+  });
+
+  it("يضيف توصية للبنود الخارجة عن الموازنة", () => {
+    const tight = buildReportData({
+      company,
+      data: {
+        ...companyData,
+        budgets: [
+          { id: "b1", companyId: company.id, fiscalYear: 2025, accountCode: "6010", amount: 1 },
+        ],
+      },
+      ledger,
+      period: { from: "2025-01-01", to: "2025-12-31" },
+    });
+    const line = tight.budget?.lines[0];
+    expect(line?.status).toBe("over");
+    expect(tight.recommendations.some((item) => item.includes("الرواتب"))).toBe(true);
+  });
+});
