@@ -81,3 +81,37 @@ describe("المساعد المحاسبي — الإجابات المحلية", 
     expect(answer.answer).toMatch(/مراجعة|ملاحظات/);
   });
 });
+
+describe("المساعد المحاسبي — الموازنة", () => {
+  it("يصرّح بغياب بنود الموازنة بدل اختراع رقم", () => {
+    const answer = answerLocally("ما المنفذ من الموازنة؟", context);
+    expect(answer.mode).toBe("local");
+    expect(answer.answer).toContain("لا توجد بنود موازنة");
+  });
+
+  it("يجيب من بنود الموازنة المحفوظة بأرقامها الفعلية", () => {
+    const budgeted = buildAssistantContext({
+      company,
+      data: {
+        ...companyData,
+        budgets: [
+          { id: "b1", companyId: company.id, fiscalYear: 2025, accountCode: "6010", amount: 1 },
+          { id: "b2", companyId: company.id, fiscalYear: 2025, accountCode: "4010", amount: 5_000_000 },
+        ],
+      },
+      ledger,
+      period: { from: "2025-01-01", to: "2025-12-31" },
+    });
+
+    expect(budgeted.budget?.lines).toHaveLength(2);
+    const answer = answerLocally("قارن الموازنة بالفعلي", budgeted);
+    expect(answer.answer).toContain("تجاوز الموازنة");
+    expect(answer.answer).toContain(formatMoney(5_000_000, company.currency));
+    expect(answer.answer).toContain("الموازنة سنوية كاملة");
+  });
+
+  it("لا يخلط سؤال الميزانية (المركز المالي) بسؤال الموازنة", () => {
+    const balance = answerLocally("اعرض الميزانية", context);
+    expect(balance.answer).toContain("المركز المالي");
+  });
+});

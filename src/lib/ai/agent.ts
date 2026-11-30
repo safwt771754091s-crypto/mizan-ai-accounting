@@ -103,6 +103,55 @@ export function answerLocally(question: string, context: AssistantContext): Assi
     };
   }
 
+  if (/موازنة|المنفذ من|الموازنة التقديرية|budget/i.test(text)) {
+    if (!c.budget) {
+      return {
+        answer: `لا توجد بنود موازنة مسجلة للسنة المالية الحالية. أضفها من صفحة «الموازنة مقابل الفعلي» ليتمكن المساعد من تحليل المنفذ.\n\nالمصدر: جدول الموازنات.`,
+        mode: "local",
+        sources,
+      };
+    }
+    const b = c.budget;
+    const statusAr: Record<string, string> = {
+      over: "تجاوز الموازنة",
+      under: "أقل من الموازنة",
+      on_track: "داخل الموازنة",
+      no_budget: "بلا موازنة",
+    };
+    // البنود الخارجة عن الموازنة أولاً، ثم أكبر البنود المتبقية حتى لا يغيب بند كبير.
+    const flagged = b.lines.filter((line) => line.status === "over" || line.status === "under");
+    const chosen = [...flagged.slice(0, 4)];
+    for (const line of b.lines) {
+      if (chosen.length >= 6) break;
+      if (!chosen.some((item) => item.accountCode === line.accountCode)) chosen.push(line);
+    }
+    const listed = chosen.map(
+      (line) =>
+        `${line.accountName} (${line.accountCode}): الموازنة ${money(c, line.budget)}، المنفذ ${money(
+          c,
+          line.actual,
+        )}، الفرق ${money(c, line.variance)}${
+          line.utilization === null ? "" : `، الاستهلاك ${line.utilization.toFixed(1)}%`
+        } — ${statusAr[line.status] ?? line.status}`,
+    );
+    const totals = [
+      `الإيرادات: موازنة ${money(c, b.revenue.budget)} مقابل منفذ ${money(c, b.revenue.actual)}`,
+      `المصروفات: موازنة ${money(c, b.expense.budget)} مقابل منفذ ${money(c, b.expense.actual)}`,
+    ];
+    return {
+      answer: `الموازنة مقابل الفعلي للسنة المالية ${b.fiscalYear}، والمنفذ من ${b.from} حتى ${b.to}:\n\n${bullets([
+        ...totals,
+        ...listed,
+      ])}${
+        b.unbudgetedAccounts.length
+          ? `\n\nحسابات لها حركة بلا موازنة: ${b.unbudgetedAccounts.join("، ")}.`
+          : ""
+      }\n\nالموازنة سنوية كاملة والمنفذ جزئي قبل نهاية السنة، والفرق إشارة مراجعة لا حكم على الأداء. المصدر: جدول الموازنات ومحرك المقارنة.`,
+      mode: "local",
+      sources,
+    };
+  }
+
   if (/سيولة|تداول|سريعة|نسبة التداول/.test(text)) {
     const current = c.ratios.find((ratio) => ratio.label.includes("التداول"));
     const quick = c.ratios.find((ratio) => ratio.label.includes("السريعة"));
