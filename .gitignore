@@ -28,3 +28,4 @@ android/.gradle/
 android/**/build/
 *.aab
 *.apk
+.pw-browsers/
