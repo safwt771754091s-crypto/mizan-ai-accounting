@@ -194,7 +194,148 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>8. تحليل المصروفات</CardTitle>
+            <CardTitle>8. العملات وفروق الصرف</CardTitle>
+            <CardDescription>
+              الانكشاف النقدي بالعملات الأجنبية، وأسعار الإقفال المحفوظة، والفروق المحققة بين القيود المرتبطة.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {report.fx.ratesUsed.length ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-ink">أسعار الإقفال المستخدمة</p>
+                <TableWrap>
+                  <Table>
+                    <THead>
+                      <TR>
+                        <TH>العملة</TH>
+                        <TH>السعر</TH>
+                        <TH>تاريخ السعر</TH>
+                      </TR>
+                    </THead>
+                    <TBody>
+                      {report.fx.ratesUsed.map((rate) => (
+                        <TR key={`${rate.currency}-${rate.asOf}`}>
+                          <TD>
+                            <Badge variant="neutral">{rate.currency}</Badge>
+                          </TD>
+                          <TD className="num">{rate.rate.toFixed(4)}</TD>
+                          <TD className="num">{rate.asOf}</TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </TableWrap>
+              </div>
+            ) : (
+              <p className="text-xs text-muted">
+                لم تُسجَّل أسعار إقفال؛ لا يمكن إعادة تقييم الأرصدة الأجنبية في هذا التقرير.
+              </p>
+            )}
+
+            {report.fx.revaluation.lines.length ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-ink">إعادة تقييم الأرصدة النقدية</p>
+                <TableWrap>
+                  <Table>
+                    <THead>
+                      <TR>
+                        <TH>العملة</TH>
+                        <TH>صافي الرصيد الأجنبي</TH>
+                        <TH>القيمة الدفترية</TH>
+                        <TH>سعر الإقفال</TH>
+                        <TH>القيمة بعد التقييم</TH>
+                        <TH>الفرق غير المحقق</TH>
+                      </TR>
+                    </THead>
+                    <TBody>
+                      {report.fx.revaluation.lines.map((line) => (
+                        <TR key={line.currency}>
+                          <TD>
+                            <Badge variant="neutral">{line.currency}</Badge>
+                          </TD>
+                          <TD className="num">{line.netForeign.toFixed(2)}</TD>
+                          <TD>
+                            <Money value={line.carryingBase.toNumber()} currency={ctx.currency} />
+                          </TD>
+                          <TD className="num">{line.closingRate.toFixed(4)}</TD>
+                          <TD>
+                            <Money value={line.revaluedBase.toNumber()} currency={ctx.currency} />
+                          </TD>
+                          <TD>
+                            <Money value={line.unrealized.toNumber()} currency={ctx.currency} colored />
+                          </TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </TableWrap>
+                <p className="text-xs text-muted">
+                  صافي الفرق غير المحقق:{" "}
+                  <Money
+                    value={report.fx.revaluation.totalUnrealized.toNumber()}
+                    currency={ctx.currency}
+                    colored
+                    className="font-semibold"
+                  />
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted">لا توجد أرصدة نقدية بعملات أجنبية قابلة لإعادة التقييم في الفترة.</p>
+            )}
+
+            {report.fx.revaluation.missingRates.length ? (
+              <Alert variant="warning" title="عملات بلا سعر إقفال">
+                {report.fx.revaluation.missingRates.join("، ")} — لم تُقيَّم لعدم تسجيل سعر إقفال صالح لها.
+              </Alert>
+            ) : null}
+
+            {report.fx.realized.length ? (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-ink">فروق العملة المحققة</p>
+                <TableWrap>
+                  <Table>
+                    <THead>
+                      <TR>
+                        <TH>الحساب</TH>
+                        <TH>المرجع</TH>
+                        <TH>العملة</TH>
+                        <TH>المبلغ المسدد</TH>
+                        <TH>السعر الأصلي</TH>
+                        <TH>سعر التسديد</TH>
+                        <TH>الفرق</TH>
+                      </TR>
+                    </THead>
+                    <TBody>
+                      {report.fx.realized.map((item) => (
+                        <TR key={`${item.accountCode}-${item.reference}-${item.currency}`}>
+                          <TD>{item.accountCode}</TD>
+                          <TD>{item.reference}</TD>
+                          <TD>
+                            <Badge variant="neutral">{item.currency}</Badge>
+                          </TD>
+                          <TD className="num">{item.settledForeign.toFixed(2)}</TD>
+                          <TD className="num">{item.originalRate.toFixed(4)}</TD>
+                          <TD className="num">{item.settlementRate.toFixed(4)}</TD>
+                          <TD>
+                            <Money value={item.difference.toNumber()} currency={ctx.currency} colored />
+                          </TD>
+                        </TR>
+                      ))}
+                    </TBody>
+                  </Table>
+                </TableWrap>
+              </div>
+            ) : (
+              <p className="text-xs text-muted">
+                لا توجد فروق عملة محققة يمكن إثباتها من القيود الحالية (يلزم ربط القيود بمرجع موحد).
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="print-page">
+          <CardHeader>
+            <CardTitle>9. تحليل المصروفات</CardTitle>
             <CardDescription>توزيع المصروفات حسب الحساب.</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -229,7 +370,7 @@ export default async function ReportsPage({
         <Card className="print-page">
           <CardHeader>
             <div>
-              <CardTitle>9. الأخطاء والملاحظات المكتشفة</CardTitle>
+              <CardTitle>10. الأخطاء والملاحظات المكتشفة</CardTitle>
               <CardDescription>{report.findings.length} ملاحظة — تمت مراجعة {reviewed} منها.</CardDescription>
             </div>
           </CardHeader>
@@ -268,7 +409,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>10. العمليات غير المعتادة</CardTitle>
+            <CardTitle>11. العمليات غير المعتادة</CardTitle>
             <CardDescription>مؤشرات إحصائية تحتاج مراجعة مستندات.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -293,7 +434,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>11. القيود المكررة المحتملة</CardTitle>
+            <CardTitle>12. القيود المكررة المحتملة</CardTitle>
             <CardDescription>لا يتم حذف أو تعديل أي قيد تلقائياً.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -322,7 +463,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>12. ملاحظات المراجعة</CardTitle>
+            <CardTitle>13. ملاحظات المراجعة</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs leading-7 text-ink/80">
             <p>• إجمالي الملاحظات: {report.findings.length}، منها {report.findings.filter((f) => f.severity === "critical").length} حرجة.</p>
@@ -335,7 +476,7 @@ export default async function ReportsPage({
 
         <Card className="print-page">
           <CardHeader>
-            <CardTitle>13. التوصيات</CardTitle>
+            <CardTitle>14. التوصيات</CardTitle>
           </CardHeader>
           <CardContent>
             <ol className="space-y-2 text-xs leading-7 text-ink/85">
@@ -354,7 +495,7 @@ export default async function ReportsPage({
         <div className="grid gap-4 md:grid-cols-2">
           <Card className="print-page">
             <CardHeader>
-              <CardTitle>14. نطاق الفحص</CardTitle>
+              <CardTitle>15. نطاق الفحص</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1.5 text-[11px] leading-6 text-muted">
               <p>• الفترة: {report.period.from} — {report.period.to}</p>
@@ -367,7 +508,7 @@ export default async function ReportsPage({
 
           <Card className="print-page">
             <CardHeader>
-              <CardTitle>15. مصادر البيانات</CardTitle>
+              <CardTitle>16. مصادر البيانات</CardTitle>
             </CardHeader>
             <CardContent className="space-y-1.5 text-[11px] leading-6 text-muted">
               {report.sources.map((source) => (
@@ -381,7 +522,7 @@ export default async function ReportsPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-warning-500" />
-              16. القيود على التحليل وإخلاء المسؤولية
+              17. القيود على التحليل وإخلاء المسؤولية
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-[11px] leading-6 text-muted">

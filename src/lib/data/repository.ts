@@ -19,6 +19,7 @@ import type {
   CompanyWithAccess,
   CustomRole,
   FindingState,
+  FxRate,
   ImportSaveInput,
   MemberRole,
 } from "./types";
@@ -50,6 +51,14 @@ export interface Repository {
     status: FindingState["status"],
     note?: string,
   ): Promise<void>;
+  /** أسعار الإقفال المحفوظة، الأحدث أولاً. */
+  listFxRates(companyId: string): Promise<FxRate[]>;
+  /** يحفظ سعر إقفال (upsert على الشركة + العملة + التاريخ). */
+  saveFxRate(
+    companyId: string,
+    userId: string,
+    input: { currency: string; asOf: string; rate: number },
+  ): Promise<{ ok: boolean; error?: string; rate?: FxRate }>;
   listMembers(companyId: string): Promise<Array<CompanyMember & { user: AppUser }>>;
   /** الأدوار المخصصة داخل الشركة (لا تشمل أدوار النظام). */
   listCustomRoles(companyId: string): Promise<CustomRole[]>;
@@ -143,6 +152,7 @@ function emptyCompanyData(companyId: string, fiscalYearStart: string): CompanyDa
     batches: [],
     records: [],
     findingStates: [],
+    fxRates: [],
     logs: [],
   };
 }
@@ -434,6 +444,57 @@ class DemoRepository implements Repository {
           updatedBy: userId,
         });
       }
+    });
+  }
+
+  async listFxRates(companyId: string): Promise<FxRate[]> {
+    const store = await readStore();
+    const data = store.data[companyId];
+    if (!data) return [];
+    return [...(data.fxRates ?? [])].sort((a, b) => b.asOf.localeCompare(a.asOf));
+  }
+
+  async saveFxRate(
+    companyId: string,
+    userId: string,
+    input: { currency: string; asOf: string; rate: number },
+  ): Promise<{ ok: boolean; error?: string; rate?: FxRate }> {
+    const access = await this.getCompanyAccess(userId, companyId);
+    if (!access) return { ok: false, error: "لا تملك صلاحية الوصول إلى هذه الشركة." };
+    if (access.role === "viewer" || access.role === "auditor") {
+      return { ok: false, error: "لا تملك صلاحية تعديل أسعار الإقفال." };
+    }
+    const currency = input.currency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) return { ok: false, error: "رمز العملة يجب أن يكون ثلاثة أحرف." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.asOf)) return { ok: false, error: "تاريخ غير صالح." };
+    if (!Number.isFinite(input.rate) || input.rate <= 0) {
+      return { ok: false, error: "سعر الصرف يجب أن يكون رقماً أكبر من صفر." };
+    }
+
+    return mutateStore((store) => {
+      const data = store.data[companyId];
+      if (!data) return { ok: false, error: "بيانات الشركة غير متاحة." };
+      data.fxRates ??= [];
+      const now = new Date().toISOString();
+      const existing = data.fxRates.find((item) => item.currency === currency && item.asOf === input.asOf);
+      if (existing) {
+        existing.rate = input.rate;
+        existing.updatedAt = now;
+        existing.updatedBy = userId;
+        return { ok: true, rate: existing };
+      }
+      const created: FxRate = {
+        id: `fx-${currency}-${input.asOf}-${Date.now().toString(36)}`,
+        companyId,
+        currency,
+        asOf: input.asOf,
+        rate: input.rate,
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: userId,
+      };
+      data.fxRates.push(created);
+      return { ok: true, rate: created };
     });
   }
 

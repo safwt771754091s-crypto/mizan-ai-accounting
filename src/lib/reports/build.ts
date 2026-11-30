@@ -10,6 +10,12 @@ import { buildFinancialAnalysis } from "@/lib/accounting/ratios";
 import { detectAuditFindings } from "@/lib/accounting/findings";
 import { detectDuplicates } from "@/lib/accounting/duplicates";
 import { detectAnomalies } from "@/lib/accounting/anomalies";
+import {
+  buildCurrencyExposure,
+  detectRealizedFxDifferences,
+  revalueExposure,
+} from "@/lib/accounting/fx-differences";
+import type { CurrencyExposureResult, FxRevaluation, RealizedFxDifference } from "@/lib/accounting/fx-differences";
 import type { Company, CompanyData } from "@/lib/data/types";
 import { formatMoney } from "@/lib/accounting/money";
 
@@ -26,6 +32,12 @@ export interface ReportData {
   findings: AuditFinding[];
   duplicates: DuplicateGroup[];
   anomalies: AnomalyResult[];
+  fx: {
+    exposure: CurrencyExposureResult;
+    revaluation: FxRevaluation;
+    realized: RealizedFxDifference[];
+    ratesUsed: Array<{ currency: string; rate: number; asOf: string }>;
+  };
   kpis: Array<{ label: string; value: string; hint?: string }>;
   executiveSummary: string[];
   recommendations: string[];
@@ -53,6 +65,21 @@ export function buildReportData({
   const findings = detectAuditFindings(ledger, period);
   const duplicates = detectDuplicates(ledger, period);
   const anomalies = detectAnomalies(ledger, period);
+
+  // أسعار الإقفال المحفوظة: الأحدث لكل عملة بتاريخ لا يتجاوز نهاية الفترة.
+  const applicableRates = (data.fxRates ?? [])
+    .filter((rate) => rate.asOf <= period.to)
+    .sort((a, b) => b.asOf.localeCompare(a.asOf));
+  const ratesUsed: Array<{ currency: string; rate: number; asOf: string }> = [];
+  const rateMap: Record<string, number> = {};
+  for (const rate of applicableRates) {
+    if (rateMap[rate.currency] !== undefined) continue;
+    rateMap[rate.currency] = rate.rate;
+    ratesUsed.push({ currency: rate.currency, rate: rate.rate, asOf: rate.asOf });
+  }
+  const fxExposure = buildCurrencyExposure(ledger, { to: period.to });
+  const fxRevaluation = revalueExposure(fxExposure, rateMap, period.to);
+  const fxRealized = detectRealizedFxDifferences(ledger, period);
 
   const currency = company.currency;
   const grossMargin = income.netRevenue > 0 ? (income.grossProfit / income.netRevenue) * 100 : 0;
@@ -122,6 +149,16 @@ export function buildReportData({
       "تصحيح فروقات المركز المالي قبل اعتماد القوائم، والتحقق من الأرصدة الافتتاحية والقيود غير المتوازنة.",
     );
   }
+  if (fxRevaluation.missingRates.length) {
+    recommendations.push(
+      `تسجيل أسعار إقفال للعملات ${fxRevaluation.missingRates.join("، ")} لتمكين إعادة تقييم الأرصدة الأجنبية في التقرير.`,
+    );
+  }
+  if (fxRealized.length) {
+    recommendations.push(
+      "مراجعة فروق العملة المحققة وإثباتها في حساب فروق العملة إن لم تكن مسجلة في القيود.",
+    );
+  }
   if (cashFlow.available === false) {
     recommendations.push("رفع كشف بنك أو قيود نقدية تفصيلية لتمكين إعداد قائمة تدفقات نقدية موثوقة.");
   }
@@ -147,6 +184,8 @@ export function buildReportData({
     "القيود المسودة والمستبعدة لا تدخل في الحسابات.",
     "مؤشرات التكرار والشذوذ إحصائية وقد تكون مبررة بطبيعة النشاط؛ يلزم مراجعة المستندات.",
     "قائمة التدفقات النقدية مبنية بالطريقة غير المباشرة من التغيرات في النقدية والبنك، ولا تُعرض إذا لم تكف البيانات.",
+    "إعادة تقييم العملات تعتمد على أسعار إقفال مُدخلة يدوياً؛ العملات بلا سعر لا تُقيَّم ولا يُفترض لها سعر.",
+    "فروق العملة المحققة تُحتسب فقط بين قيود مرتبطة بنفس المرجع، وقد تبقى فروق غير مكتشفة لغياب المرجع.",
   ];
 
   return {
@@ -162,6 +201,7 @@ export function buildReportData({
     findings,
     duplicates,
     anomalies,
+    fx: { exposure: fxExposure, revaluation: fxRevaluation, realized: fxRealized, ratesUsed },
     kpis,
     executiveSummary,
     recommendations,

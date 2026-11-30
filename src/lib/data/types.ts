@@ -108,6 +108,18 @@ export interface ActivityLog {
   createdAt: string;
 }
 
+/** سعر إقفال محفوظ لعملة في تاريخ محدد. */
+export interface FxRate {
+  id: string;
+  companyId: string;
+  currency: string;
+  asOf: string;
+  rate: number;
+  createdAt?: string;
+  updatedAt?: string;
+  updatedBy?: string | null;
+}
+
 export interface CompanyData {
   accounts: Account[];
   entries: JournalEntry[];
@@ -115,6 +127,7 @@ export interface CompanyData {
   batches: ImportBatchRecord[];
   records: ImportedRecord[];
   findingStates: FindingState[];
+  fxRates: FxRate[];
   logs: ActivityLog[];
 }
 

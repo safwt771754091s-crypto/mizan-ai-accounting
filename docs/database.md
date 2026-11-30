@@ -108,6 +108,15 @@ create policy accounts_write on public.accounts for all
 بدل `has_company_role`، ويضيف `is_my_role()` لقراءة الدور المخصص الخاص بالعضو. التفاصيل والجدول
 الكامل في `docs/security.md`، والاختبار في `supabase/tests/rls_permissions.sql`.
 
+## جدول أسعار الإقفال (0008)
+
+- `fx_rates(id, company_id, currency, as_of, rate, created_by, created_at, updated_at)`
+  — قيد فريد على `(company_id, currency, as_of)` يجعل الحفظ upsert لا تكرار.
+- `currency` ثلاثة أحرف لاتينية، و`rate` رقم موجب حتى 6 منازل عشرية.
+- قراءة بـ `reports.view`، كتابة بـ `journal.create` (سعر الإقفال مُدخل محاسبي، لا إعداد إداري).
+- بلا حذف: السعر أثر مراجعة؛ التصحيح بسعر أحدث في تاريخ لاحق.
+- يُستخدم في صفحة `/fx` وفي القسم 8 من التقرير الشامل وتصدير Excel.
+
 ## تطبيق الترحيلات
 
 عبر SQL Editor في Supabase بالترتيب، أو باستخدام Supabase CLI:

@@ -22,6 +22,7 @@ import type {
   CompanyWithAccess,
   CustomRole,
   FindingState,
+  FxRate,
   ImportSaveInput,
   MemberRole,
   Proposal,
@@ -271,7 +272,7 @@ class SupabaseRepository implements Repository {
 
   async getCompanyData(companyId: string): Promise<CompanyData> {
     const supabase = await createSupabaseServerClient();
-    const [accountsRes, entriesRes, linesRes, periodsRes, batchesRes, recordsRes, findingsRes, logsRes] =
+    const [accountsRes, entriesRes, linesRes, periodsRes, batchesRes, recordsRes, findingsRes, fxRes, logsRes] =
       await Promise.all([
         supabase.from("accounts").select("*").eq("company_id", companyId).order("code"),
         supabase.from("journal_entries").select("*").eq("company_id", companyId).order("entry_date"),
@@ -280,6 +281,7 @@ class SupabaseRepository implements Repository {
         supabase.from("import_batches").select("*").eq("company_id", companyId).order("created_at", { ascending: false }),
         supabase.from("imported_records").select("*").eq("company_id", companyId).limit(2000),
         supabase.from("audit_findings").select("*").eq("company_id", companyId),
+        supabase.from("fx_rates").select("*").eq("company_id", companyId).order("as_of", { ascending: false }),
         supabase.from("activity_logs").select("*").eq("company_id", companyId).order("created_at", { ascending: false }).limit(50),
       ]);
 
@@ -339,6 +341,16 @@ class SupabaseRepository implements Repository {
         note: row.note ? String(row.note) : null,
         updatedAt: str(row, "updated_at"),
         updatedBy: str(row, "updated_by"),
+      })),
+      fxRates: ((fxRes.data ?? []) as Row[]).map((row) => ({
+        id: str(row, "id"),
+        companyId: str(row, "company_id"),
+        currency: str(row, "currency"),
+        asOf: str(row, "as_of").slice(0, 10),
+        rate: num(row, "rate"),
+        createdAt: str(row, "created_at"),
+        updatedAt: str(row, "updated_at"),
+        updatedBy: (row.created_by as string | null) ?? null,
       })),
       logs: ((logsRes.data ?? []) as Row[]).map((row) => ({
         id: str(row, "id"),
@@ -549,6 +561,69 @@ class SupabaseRepository implements Repository {
       },
       { onConflict: "company_id,finding_key" },
     );
+  }
+
+  async listFxRates(companyId: string): Promise<FxRate[]> {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase
+      .from("fx_rates")
+      .select("id, company_id, currency, as_of, rate, created_at, updated_at, created_by")
+      .eq("company_id", companyId)
+      .order("as_of", { ascending: false });
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: str(row, "id"),
+      companyId: str(row, "company_id"),
+      currency: str(row, "currency"),
+      asOf: str(row, "as_of").slice(0, 10),
+      rate: num(row, "rate"),
+      createdAt: str(row, "created_at"),
+      updatedAt: str(row, "updated_at"),
+      updatedBy: (row.created_by as string | null) ?? null,
+    }));
+  }
+
+  async saveFxRate(
+    companyId: string,
+    userId: string,
+    input: { currency: string; asOf: string; rate: number },
+  ): Promise<{ ok: boolean; error?: string; rate?: FxRate }> {
+    const currency = normalizeCurrency(input.currency);
+    if (!/^[A-Z]{3}$/.test(currency)) return { ok: false, error: "رمز العملة يجب أن يكون ثلاثة أحرف." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.asOf)) return { ok: false, error: "تاريخ غير صالح." };
+    if (!Number.isFinite(input.rate) || input.rate <= 0) {
+      return { ok: false, error: "سعر الصرف يجب أن يكون رقماً أكبر من صفر." };
+    }
+    const supabase = await createSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("fx_rates")
+      .upsert(
+        {
+          company_id: companyId,
+          currency,
+          as_of: input.asOf,
+          rate: input.rate,
+          created_by: userId,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "company_id,currency,as_of" },
+      )
+      .select("id, company_id, currency, as_of, rate, created_at, updated_at")
+      .single();
+    if (error || !data) return { ok: false, error: error?.message ?? "تعذر حفظ السعر." };
+    const row = data as Row;
+    return {
+      ok: true,
+      rate: {
+        id: str(row, "id"),
+        companyId: str(row, "company_id"),
+        currency: str(row, "currency"),
+        asOf: str(row, "as_of").slice(0, 10),
+        rate: num(row, "rate"),
+        createdAt: str(row, "created_at"),
+        updatedAt: str(row, "updated_at"),
+        updatedBy: userId,
+      },
+    };
   }
 
   async listMembers(companyId: string): Promise<Array<CompanyMember & { user: AppUser }>> {

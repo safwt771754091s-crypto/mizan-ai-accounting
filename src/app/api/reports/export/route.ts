@@ -137,6 +137,66 @@ export async function GET(request: Request) {
     ]);
   }
 
+  const fxSheet = workbook.addWorksheet("العملات وفروق الصرف", { views: [{ rightToLeft: true }] });
+  fxSheet.columns = [
+    { header: "العملة", width: 12 },
+    { header: "البيان", width: 34 },
+    { header: "القيمة", width: 20 },
+    { header: "ملاحظة", width: 40 },
+  ];
+  headerRow(fxSheet, ["العملة", "البيان", "القيمة", "ملاحظة"]);
+
+  fxSheet.addRow(["أسعار الإقفال المستخدمة"]).font = { bold: true };
+  if (report.fx.ratesUsed.length) {
+    for (const rate of report.fx.ratesUsed) {
+      fxSheet.addRow([rate.currency, "سعر الإقفال", rate.rate, `تاريخ السعر ${rate.asOf}`]);
+    }
+  } else {
+    fxSheet.addRow(["—", "لم تُسجَّل أسعار إقفال", "", "لا يمكن إعادة تقييم الأرصدة الأجنبية"]);
+  }
+
+  fxSheet.addRow([]);
+  fxSheet.addRow(["إعادة تقييم الأرصدة النقدية"]).font = { bold: true };
+  if (report.fx.revaluation.lines.length) {
+    for (const line of report.fx.revaluation.lines) {
+      fxSheet.addRow([
+        line.currency,
+        "الفرق غير المحقق",
+        line.unrealized.toNumber(),
+        `صافي الرصيد ${line.netForeign.toFixed(2)} · دفترية ${line.carryingBase.toFixed(2)} · بعد التقييم ${line.revaluedBase.toFixed(2)}`,
+      ]);
+    }
+    fxSheet.addRow(["", "صافي الفرق غير المحقق", report.fx.revaluation.totalUnrealized.toNumber(), ""]).font = {
+      bold: true,
+    };
+  } else {
+    fxSheet.addRow(["—", "لا أرصدة نقدية أجنبية قابلة للتقييم", "", ""]);
+  }
+
+  fxSheet.addRow([]);
+  fxSheet.addRow(["فروق العملة المحققة"]).font = { bold: true };
+  if (report.fx.realized.length) {
+    for (const item of report.fx.realized) {
+      fxSheet.addRow([
+        item.currency,
+        `الحساب ${item.accountCode} · مرجع ${item.reference}`,
+        item.difference.toNumber(),
+        `سعر أصلي ${item.originalRate.toFixed(4)} · سعر تسديد ${item.settlementRate.toFixed(4)} · مبلغ ${item.settledForeign.toFixed(2)}`,
+      ]);
+    }
+  } else {
+    fxSheet.addRow(["—", "لا فروق محققة يمكن إثباتها", "", "يلزم ربط القيود بمرجع موحد"]);
+  }
+  if (report.fx.revaluation.missingRates.length) {
+    fxSheet.addRow([]);
+    fxSheet.addRow(["", "عملات بلا سعر إقفال", report.fx.revaluation.missingRates.join("، "), "لم تُقيَّم"]).font = {
+      bold: true,
+    };
+  }
+  fxSheet.eachRow((row, index) => {
+    if (index > 1) row.getCell(3).numFmt = "#,##0.00;[Red]-#,##0.00";
+  });
+
   const findings = workbook.addWorksheet("الملاحظات", { views: [{ rightToLeft: true }] });
   findings.columns = [
     { header: "الخطورة", width: 10 },
