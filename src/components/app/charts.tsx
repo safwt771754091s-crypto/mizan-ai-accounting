@@ -208,3 +208,41 @@ export function BudgetComparisonChart({ data, currency }: { data: BudgetPoint[];
     </ResponsiveContainer>
   );
 }
+
+/** مقارنة عدة فترات: أعمدة متجاورة لكل مؤشر. */
+export function PeriodComparisonChart({
+  data,
+  series,
+  currency,
+}: {
+  data: Array<Record<string, string | number>>;
+  series: Array<{ key: string; label: string }>;
+  currency: string;
+}) {
+  const symbol = currencySymbol(currency);
+  return (
+    <div dir="ltr" className="w-full">
+      <ResponsiveContainer width="100%" height={320}>
+        <BarChart data={data} margin={{ top: 8, right: 12, left: 12, bottom: 8 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8e5" vertical={false} />
+          <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} height={50} />
+          <YAxis tick={{ fontSize: 11 }} tickFormatter={(value: number) => formatNumber(value, 0)} width={70} />
+          <Tooltip
+            formatter={(value) => `${formatNumber(Number(value))} ${symbol}`}
+            contentStyle={{ direction: "rtl", fontSize: 12 }}
+          />
+          <Legend />
+          {series.map((item, index) => (
+            <Bar
+              key={item.key}
+              dataKey={item.key}
+              name={item.label}
+              fill={COLORS[index % COLORS.length]}
+              radius={[6, 6, 0, 0]}
+            />
+          ))}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
