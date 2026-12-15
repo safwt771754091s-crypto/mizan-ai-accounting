@@ -57,6 +57,24 @@ export async function requireUser(nextPath = "/dashboard"): Promise<AppUser> {
   return user;
 }
 
+/** يميّز انقطاع الاتصال عن بيانات دخول خاطئة: الرسالة الخاطئة تُربك المستخدم وتضيّع وقت التشخيص. */
+function describeAuthError(message: string): string {
+  const text = message.toLowerCase();
+  if (
+    text.includes("fetch failed") ||
+    text.includes("network") ||
+    text.includes("enotfound") ||
+    text.includes("econnrefused") ||
+    text.includes("timeout") ||
+    text.includes("failed to fetch")
+  ) {
+    return "تعذر الاتصال بخادم المصادقة. تحقق من إعدادات Supabase أو شغّل المنصة في الوضع التجريبي.";
+  }
+  return "بيانات الدخول غير صحيحة.";
+}
+
+export const describeAuthErrorForTest = describeAuthError;
+
 export async function signInWithPassword(email: string, password: string): Promise<AuthResult> {
   const normalized = email.trim().toLowerCase();
   if (!normalized || !password) return { ok: false, error: "أدخل البريد الإلكتروني وكلمة المرور." };
@@ -77,7 +95,7 @@ export async function signInWithPassword(email: string, password: string): Promi
     if (error.message.toLowerCase().includes("email not confirmed")) {
       return { ok: false, error: "يلزم تأكيد البريد الإلكتروني قبل تسجيل الدخول." };
     }
-    return { ok: false, error: "بيانات الدخول غير صحيحة." };
+    return { ok: false, error: describeAuthError(error.message) };
   }
   return { ok: true };
 }
@@ -122,7 +140,10 @@ export async function signUpAccount(input: {
     password: input.password,
     options: { data: { full_name: fullName } },
   });
-  if (error) return { ok: false, error: "تعذر إنشاء الحساب. تحقق من البيانات وحاول مرة أخرى." };
+  if (error) {
+    const mapped = describeAuthError(error.message);
+    return { ok: false, error: mapped === "بيانات الدخول غير صحيحة." ? "تعذر إنشاء الحساب. تحقق من البيانات وحاول مرة أخرى." : mapped };
+  }
   if (!data.session) {
     return { ok: true, needsEmailConfirmation: true, message: "تم إنشاء الحساب. تحقق من بريدك لتأكيد الحساب." };
   }
