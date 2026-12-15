@@ -1,5 +1,6 @@
 import type { FileKind, ParsedSheet, ParsedWorkbook } from "./types";
 import { detectHeaderRow, headersFromRow } from "./detect";
+import { normalizePdfCell, normalizePdfText } from "./pdf-text";
 
 const MAX_ROWS = 5000;
 const MAX_COLUMNS = 80;
@@ -129,7 +130,7 @@ async function parsePdf(buffer: Buffer, fileName: string): Promise<ParsedWorkboo
     const tableResult = await parser.getTable();
     (tableResult.pages ?? []).forEach((page, pageIndex) => {
       (page.tables ?? []).forEach((table, tableIndex) => {
-        const matrix = table.map((row) => row.map((cell) => String(cell ?? "")));
+        const matrix = table.map((row) => row.map((cell) => normalizePdfCell(cell)));
         if (matrix.length >= 2) {
           sheets.push(finalizeSheet(`صفحة ${pageIndex + 1} - جدول ${tableIndex + 1}`, sheets.length, matrix));
         }
@@ -137,7 +138,7 @@ async function parsePdf(buffer: Buffer, fileName: string): Promise<ParsedWorkboo
     });
     if (!sheets.length) {
       const textResult = await parser.getText();
-      const lines = String(textResult.text ?? "")
+      const lines = normalizePdfText(String(textResult.text ?? ""))
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter((line) => line.length > 0);
